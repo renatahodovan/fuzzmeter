@@ -46,3 +46,11 @@ fuzz_targets:
               - grammarinator/generate/JavaScriptParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator/JavaScriptSerializer.hpp
             GRAMMARINATOR_CONFIG: grammarinator/JerryscriptConfig.hpp
+      grammar_mutator:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/javascript.json

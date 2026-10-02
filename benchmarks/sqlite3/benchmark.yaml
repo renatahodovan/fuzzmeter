@@ -37,3 +37,11 @@ fuzz_targets:
               - grammarinator/SQLiteLexer.g4
               - grammarinator/SQLiteParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
+      grammar_mutator:
+        build:
+          env:
+            ANTLR_RULE: parse
+            ANTLR_GRAMMARS:
+              - grammarinator/SQLiteLexer.g4
+              - grammarinator/SQLiteParser.g4
+            GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/sql_grammar.json

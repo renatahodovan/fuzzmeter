@@ -1,0 +1,8 @@
+parent: aflplusplus
+source_dependencies:
+  - bnf
+build:
+  # No cmplog: redqueen finds reach the queue without a mutated tree, and
+  # Grammar-Mutator then files the tree of its last mutation for them.
+  build_modes:
+    - tracepc
