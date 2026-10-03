@@ -66,6 +66,7 @@ def make_trial_config(**overrides: Any) -> TrialConfig:
         ),
         'trial_timeout': 300,
         'snapshot_preprocess': None,
+        'dictionary': None,
     }
     values.update(overrides)
     replay_dir = values.pop('replay_dir', None)

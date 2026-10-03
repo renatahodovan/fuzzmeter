@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from ..docker import ContainerSpec, DockerClient, DockerRuntime, DockerTimeoutError
-from .models import FUZZ_DIR, FUZZER_LOG, TrialConfig
+from .models import DICTIONARY_FILE, FUZZ_DIR, FUZZER_LOG, TrialConfig
 
 LOG = logging.getLogger(__name__)
 
@@ -113,6 +113,7 @@ class TrialContainer:
         echo "[fuzzmeter] FM_TARGET_BIN=$FM_TARGET_BIN" >> "$LOG"
         echo "[fuzzmeter] FM_INPUT=$FM_INPUT FM_OUTPUT=$FM_OUTPUT" >> "$LOG"
         echo "[fuzzmeter] FM_FUZZ_TARGET_TIMEOUT=$FM_FUZZ_TARGET_TIMEOUT" >> "$LOG"
+        echo "[fuzzmeter] FM_DICTIONARY=${{FM_DICTIONARY:-}}" >> "$LOG"
         echo "[fuzzmeter] FM_LOG_LEVEL=$FM_LOG_LEVEL" >> "$LOG"
         set +e
         python3 -u "/opt/fuzzmeter/run_fuzzer.py" >> "$LOG" 2>&1
@@ -141,6 +142,8 @@ class TrialContainer:
             'FM_LOG': str(fuzzer_log_in_container),
             'FM_LOG_LEVEL': str(logging.getLevelName(LOG.getEffectiveLevel())),
         }
+        if self.cfg.dictionary is not None:
+            env['FM_DICTIONARY'] = str(self.trial_mount_dir / DICTIONARY_FILE)
         with self._active_lock:
             if stop_event is not None and stop_event.is_set():
                 return False

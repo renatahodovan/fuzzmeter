@@ -71,14 +71,30 @@ class _TrialBuilderTest(unittest.TestCase):
             ],
         )
 
+    def test_plan_trials_passes_the_target_dictionary_unless_disabled(self) -> None:
+        '''Verify that trials get the fuzz target's dictionary only while run.dictionaries is on.'''
+        dictionary = Path('/benchmarks/bench/target.dict')
+        cases = [_campaign_case(fuzzer='fuzzer_a', fuzz_target='target_a', dictionary=dictionary)]
+        binaries = {('fuzzer_a', 'bench-target_a'): Path('/tmp/fuzzer_a')}
 
-def _campaign_case(*, fuzzer: str, fuzz_target: str) -> CampaignCase:
+        with patch('fuzzmeter.trial.builder.FuzzerLoader', _FuzzerLoaderStub):
+            enabled = plan_trials(campaign_config=CampaignConfig(settings=CampaignSettings(), cases=cases),
+                                  fuzz_binaries=binaries)
+            disabled = plan_trials(campaign_config=CampaignConfig(settings=CampaignSettings(dictionaries=False), cases=cases),
+                                   fuzz_binaries=binaries)
+
+        self.assertEqual([dictionary], [plan.dictionary for plan in enabled])
+        self.assertEqual([None], [plan.dictionary for plan in disabled])
+
+
+def _campaign_case(*, fuzzer: str, fuzz_target: str, dictionary: Path | None = None) -> CampaignCase:
     return CampaignCase(
         fuzzer=Fuzzer(id=fuzzer, name=fuzzer, src_dir=Path('/fuzzers') / fuzzer),
         fuzz_target=FuzzTarget(
             benchmark=Benchmark(name='bench', src_dir=Path('/benchmarks/bench'), config_path=Path('/benchmarks/bench/benchmark.yaml')),
             fuzz_target=fuzz_target,
             input_mode='file',
+            dictionary=dictionary,
         ),
     )
 

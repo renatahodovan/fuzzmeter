@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fuzzmeter.resources.instrumentation.coverage import build as coverage_build
-from fuzzmeter.resources.instrumentation.utils import report_exit, restore_directory
+from fuzzmeter.resources.instrumentation.utils import get_dictionary_path, report_exit, restore_directory
 
 
 class InstrumentationUtilsTest(unittest.TestCase):
@@ -49,6 +49,13 @@ class InstrumentationUtilsTest(unittest.TestCase):
 
             self.assertEqual(['original'], [path.name for path in directory.iterdir()])
             self.assertEqual('original', (directory / 'original').read_text(encoding='utf-8'))
+
+    def test_dictionary_path_is_the_one_the_campaign_passes(self) -> None:
+        '''Fuzzers get a dictionary only through FM_DICTIONARY, never by looking next to the target.'''
+        with patch.dict('os.environ', {'FM_DICTIONARY': '/run/trial/dictionary.dict'}):
+            self.assertEqual('/run/trial/dictionary.dict', get_dictionary_path())
+        with patch.dict('os.environ', clear=True):
+            self.assertIsNone(get_dictionary_path())
 
 
 class CoverageBuildTest(unittest.TestCase):

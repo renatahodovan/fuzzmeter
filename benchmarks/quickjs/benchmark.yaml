@@ -3,3 +3,4 @@ fuzz_targets:
   fuzz_eval:
     input_mode: in_process
     timeout_s: 1
+    dictionary: fuzz.dict

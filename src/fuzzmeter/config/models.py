@@ -128,6 +128,7 @@ class FuzzTarget:
     fuzzer_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
     target_timeout_s: float = 1.0
     build_compile_jobs: int | None = None
+    dictionary: Path | None = None
 
     @property
     def ident(self) -> str:
@@ -191,6 +192,7 @@ class CampaignSettings:
     tmpfs_workdir: str | None = None
     # Physical cores of its own for every trial, or None to leave the trials unpinned.
     cpus_per_trial: int | None = None
+    dictionaries: bool = True
 
 
 @dataclass(frozen=True)

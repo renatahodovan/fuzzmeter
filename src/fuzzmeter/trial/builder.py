@@ -48,6 +48,7 @@ def plan_trials(
                 output_paths=output_paths,
                 trial_timeout=campaign_config.settings.time_seconds,
                 snapshot_preprocess=snapshot_preprocess,
+                dictionary=campaign_case.fuzz_target.dictionary if campaign_config.settings.dictionaries else None,
             )
             if config.trial_key in seen_trial_keys:
                 raise RuntimeError(f'Duplicate trial key: {config.trial_key}')

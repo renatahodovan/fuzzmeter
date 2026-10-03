@@ -25,11 +25,9 @@ build_fuzz_target() {
 case "${TARGET_NAME}" in
     fuzz_eval)
         build_fuzz_target fuzz_eval .obj/fuzz_common.o libquickjs.fuzz.a
-        cp fuzz/fuzz.dict "${OUT}/fuzz_eval.dict"
         ;;
     fuzz_compile)
         build_fuzz_target fuzz_compile .obj/fuzz_common.o libquickjs.fuzz.a
-        cp fuzz/fuzz.dict "${OUT}/fuzz_compile.dict"
         ;;
     fuzz_regexp)
         build_fuzz_target fuzz_regexp .obj/libregexp.fuzz.o .obj/cutils.fuzz.o .obj/libunicode.fuzz.o

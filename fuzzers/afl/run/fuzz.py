@@ -90,7 +90,7 @@ def run_afl_fuzz(input_corpus,
     if not additional_flags or check_skip_det_compatible(additional_flags):
         command.append('-z')
     command.extend(additional_flags)
-    dictionary_path = utils.get_dictionary_path(target_binary)
+    dictionary_path = utils.get_dictionary_path()
     if dictionary_path:
         command.extend(['-x', dictionary_path])
     command += ['--', target_binary]

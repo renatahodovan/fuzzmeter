@@ -19,7 +19,7 @@ from pathlib import Path
 from ..config import CampaignCase
 from ..config.models import seed_dir_name
 from ..docker import DockerClient, DockerImagePathMissingError, DockerRuntime
-from .models import TrialConfig, TrialLayout
+from .models import DICTIONARY_FILE, TrialConfig, TrialLayout
 
 LOG = logging.getLogger(__name__)
 
@@ -38,6 +38,8 @@ def prepare_live_workspace(*, run_dir: Path, cfg: TrialConfig, tmpfs_run_dir: Pa
         path.mkdir(parents=True, exist_ok=True)
 
     layout.fuzzer_log.write_text('', encoding='utf-8')
+    if cfg.dictionary is not None:
+        shutil.copyfile(cfg.dictionary, layout.trial_dir / DICTIONARY_FILE)
     seed_root = _resolve_seed_root(run_dir=run_dir, cfg=cfg)
     return layout, seed_root or _prepare_empty_seed_root(run_dir=run_dir, cfg=cfg)
 

@@ -41,7 +41,7 @@ FUZZERS_ROOT = Path(os.environ.get('FM_CONTAINER_FUZZERS_ROOT', '/opt/fuzzmeter/
 
 
 def build_benchmark(env: dict[str, str] | None = None) -> None:
-    '''Build the configured benchmark and copy target runtime sidecars.'''
+    '''Build the configured benchmark.'''
     if not env:
         env = os.environ.copy()
 
@@ -58,27 +58,6 @@ def build_benchmark(env: dict[str, str] | None = None) -> None:
     build_cwd = env.get('BENCHMARK_WORKDIR') or env.get('SRC')
     LOG.debug('Building benchmark %s with fuzzer %s', benchmark, fuzzer)
     subprocess.check_call(['/bin/bash', '-ex', build_script], cwd=build_cwd, env=env)
-    copy_target_runtime_artifacts(env=env)
-
-
-def copy_target_runtime_artifacts(env: dict[str, str] | None = None) -> None:
-    '''Copy target sidecar runtime files next to the built binary in OUT.'''
-    if env is None:
-        env = os.environ
-
-    target_name = (env.get('TARGET_NAME') or env.get('FUZZ_TARGET') or '').strip()
-    src_dir = Path(env['SRC'])
-    out_dir = Path(env['OUT'])
-    if not target_name:
-        return
-
-    for suffix in ('.dict',):
-        src_path = src_dir / f'{target_name}{suffix}'
-        dst_path = out_dir / f'{target_name}{suffix}'
-        if not src_path.is_file() or dst_path.exists():
-            continue
-        shutil.copy2(src_path, dst_path)
-        LOG.info('Copied target runtime artifact: %s -> %s', src_path, dst_path)
 
 
 def append_flags(env_var: str, additional_flags: list[str], env: dict[str, str] | None = None) -> None:
@@ -288,28 +267,9 @@ def restore_directory(directory: str | os.PathLike[str] | None, ignore_errors: b
                     os.chdir(initial_cwd)
 
 
-def get_dictionary_path(target_binary: str) -> str | None:
-    '''Return the runtime dictionary path for a target binary, if enabled.'''
-    if get_env('NO_DICTIONARIES'):
-        return None
-
-    dictionary_path = target_binary + '.dict'
-    if os.path.exists(dictionary_path):
-        return dictionary_path
-    return None
-
-
-def get_env(env_var: str, default_value: Any = None) -> Any:
-    '''Return an environment value with simple boolean normalization.'''
-    value = os.getenv(env_var)
-    if value is None:
-        return default_value
-    normalized = value.strip().lower()
-    if normalized in {'', '0', 'false', 'no', 'off'}:
-        return False
-    if normalized in {'1', 'true', 'yes', 'on'}:
-        return True
-    return value
+def get_dictionary_path() -> str | None:
+    '''Return the target dictionary the campaign gives the trial, if any.'''
+    return os.environ.get('FM_DICTIONARY') or None
 
 
 def create_seed_file_for_empty_corpus(input_corpus: str) -> None:

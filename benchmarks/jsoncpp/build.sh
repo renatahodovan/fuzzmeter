@@ -41,5 +41,3 @@ $CXX $CXXFLAGS \
   $FUZZER_LIB \
   -o "$OUT/$TARGET_NAME"
 
-# Add dictionary.
-# cp $SRC/jsoncpp/src/test_lib_json/fuzz.dict $OUT/jsoncpp_fuzzer.dict

@@ -2,4 +2,5 @@ benchmark: libpng
 fuzz_targets:
   libpng_read_fuzzer:
     timeout_s: 1
+    dictionary: png.dict
     input_mode: in_process

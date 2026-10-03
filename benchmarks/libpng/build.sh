@@ -71,10 +71,8 @@ EOF
     # Add seed corpus.
     find $SRC/libpng -name "*.png" | \
         xargs zip $OUT/${f}_seed_corpus.zip
-    cp $SRC/libpng/contrib/oss-fuzz/png.dict $OUT/${f}.dict
 done
 
-cp $SRC/libpng/contrib/oss-fuzz/*.dict \
-   $SRC/libpng/contrib/oss-fuzz/*.options $OUT/
+cp $SRC/libpng/contrib/oss-fuzz/*.options $OUT/
 
 # end

@@ -57,7 +57,7 @@ def fuzz(input_corpus, output_corpus, target_binary, input_mode: str):
         '--logfile',
         log_file,
     ]
-    dictionary_path = utils.get_dictionary_path(target_binary)
+    dictionary_path = utils.get_dictionary_path()
     if dictionary_path:
         command.extend(['--dict', dictionary_path])
     command.extend(['--', target_binary])

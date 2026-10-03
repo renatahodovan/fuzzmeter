@@ -79,6 +79,19 @@ class TrialWorkspaceTest(unittest.TestCase):
 
             self.assertIsNone(seed_root)
 
+    def test_live_workspace_copies_the_trial_dictionary(self) -> None:
+        '''The dictionary of a trial is copied into its trial directory, where the container sees it.'''
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            dictionary = root / 'target.dict'
+            dictionary.write_text('"token"\n', encoding='utf-8')
+
+            layout, _ = workspace.prepare_live_workspace(run_dir=root / 'run', cfg=make_trial_config(dictionary=dictionary))
+            without, _ = workspace.prepare_live_workspace(run_dir=root / 'other', cfg=make_trial_config())
+
+            self.assertEqual('"token"\n', (layout.trial_dir / 'dictionary.dict').read_text(encoding='utf-8'))
+            self.assertFalse((without.trial_dir / 'dictionary.dict').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

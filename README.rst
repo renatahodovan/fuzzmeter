@@ -276,6 +276,11 @@ The most important campaign fields are:
        the measurement containers (coverage, crash reproduction, snapshot
        decoding), which are pinned to them. Unset, neither the trials nor the
        measurement are pinned, and they share the CPUs of the host.
+   * - ``run.dictionaries``
+     - Pass the fuzz targets' dictionaries to the fuzzers, ``true`` by
+       default. ``false`` withholds them from every fuzzer, e.g. for an
+       ablation run. Dictionaries that a fuzzer collects itself (such as
+       AFL++'s dict2file) belong to the fuzzer and are not affected.
 
 Besides ``id``, ``parent``, ``build``, and ``runtime``, a fuzzer entry can
 carry ``allowed_fuzz_targets`` (restrict the entry to some of the campaign fuzz
@@ -312,6 +317,7 @@ should be used for that target. Benchmark files define their fuzz targets in a
         display_name: JavaScript parser
         input_mode: in_process
         timeout_s: 1
+        dictionary: jerry.dict
         fuzzers:
           grammarinator:
             build:
@@ -325,6 +331,12 @@ the identifier. The run-level ``--label`` option names the run directory and
 is independent of fuzzer and target display names.
 
 Campaign files refer to fuzz targets as ``benchmark:fuzz_target``.
+
+``dictionary`` names an AFL/libFuzzer-format dictionary of the fuzz target,
+relative to the benchmark directory. It is checked when the configuration is
+loaded, copied into every trial directory, and passed to the fuzzer in the
+``FM_DICTIONARY`` environment variable, which the fuzzer adapters read through
+``utils.get_dictionary_path()``.
 
 
 Basic Workflow

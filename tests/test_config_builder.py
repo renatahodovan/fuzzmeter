@@ -1002,6 +1002,59 @@ fuzz_targets:
 ''',
                 )
 
+    def test_fuzz_target_dictionary_is_resolved_in_the_benchmark_directory(self) -> None:
+        '''Verify that a relative dictionary path is resolved against the benchmark directory.'''
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'plain', '')
+            _write_multi_benchmark(root, 'jerryscript', {'jerry': {'input_mode': 'file', 'dictionary': 'dicts/jerry.dict'}})
+            dictionary = root / 'benchmarks' / 'jerryscript' / 'dicts' / 'jerry.dict'
+            dictionary.parent.mkdir()
+            dictionary.write_text('# keywords\n\nkw_if="if"\n"\\x00\\"\\\\"\nlevel@1 = "else"\n', encoding='utf-8')
+
+            config = _load_campaign_config(root, _PLAIN_JERRY_CAMPAIGN)
+
+            self.assertEqual(dictionary.resolve(), config.cases[0].fuzz_target.dictionary)
+            self.assertTrue(config.settings.dictionaries)
+
+    def test_fuzz_target_dictionary_must_be_a_valid_file_inside_the_benchmark(self) -> None:
+        '''Verify that absolute, escaping, missing and malformed dictionaries are rejected.'''
+        for value, content, error in (
+            ('/etc/passwd', None, 'relative to the benchmark directory'),
+            ('../outside.dict', '"x"\n', 'inside the benchmark directory'),
+            ('missing.dict', None, 'does not exist'),
+            ('bad.dict', '"ok"\n{\\rtf1 not a dictionary}\n', 'bad.dict:2 is not a dictionary entry'),
+        ):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp_dir:
+                root = Path(tmp_dir)
+                _write_fuzzer(root, 'plain', '')
+                _write_multi_benchmark(root, 'jerryscript', {'jerry': {'input_mode': 'file', 'dictionary': value}})
+                if content is not None:
+                    (root / 'benchmarks' / 'jerryscript' / value).write_text(content, encoding='utf-8')
+
+                with self.assertRaisesRegex((ValueError, FileNotFoundError), error):
+                    _load_campaign_config(root, _PLAIN_JERRY_CAMPAIGN)
+
+    def test_run_dictionaries_switch_must_be_a_boolean(self) -> None:
+        '''Verify that run.dictionaries turns dictionaries off and rejects non-boolean values.'''
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'plain', '')
+            _write_benchmark(root, 'jerryscript', 'jerry')
+
+            config = _load_campaign_config(root, _PLAIN_JERRY_CAMPAIGN + 'run:\n  dictionaries: false\n')
+            self.assertFalse(config.settings.dictionaries)
+            with self.assertRaisesRegex(TypeError, 'run.dictionaries must be true or false'):
+                _load_campaign_config(root, _PLAIN_JERRY_CAMPAIGN + 'run:\n  dictionaries: "no"\n')
+
+
+_PLAIN_JERRY_CAMPAIGN = '''
+fuzzers:
+  - plain
+fuzz_targets:
+  - jerryscript:jerry
+'''
+
 
 def _write_fuzzer(root: Path, name: str, text: str) -> None:
     fuzzer_dir = root / 'fuzzers' / name / 'build'

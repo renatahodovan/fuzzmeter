@@ -14,7 +14,7 @@ import tempfile
 import time
 import unittest
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -251,6 +251,31 @@ class TrialRuntimeTest(unittest.TestCase):
         self.assertIsNotNone(docker.spec)
         self.assertEqual('file', docker.spec.env['FM_INPUT_MODE'])
         self.assertEqual('1.0', docker.spec.env['FM_FUZZ_TARGET_TIMEOUT'])
+        self.assertNotIn('FM_DICTIONARY', docker.spec.env)
+
+    def test_start_passes_the_trial_dictionary_to_fuzzer_environment(self) -> None:
+        '''Verify that a trial with a dictionary points the fuzzer at its copy in the trial directory.'''
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            runtime = TrialContainer(
+                docker_runtime=_DockerRuntimeStub(fuzzer_dirs={'aflplusplus': root / 'aflplusplus'}, out_root=root),
+                container_name='container',
+                config=replace(_trial_config(root), dictionary=root / 'target.dict'),
+                run_dir=root,
+                input_corpus_dir=root,
+                fuzzer_log=root / 'fuzzer.log',
+                start_ts=1,
+            )
+            docker = _StartingDocker()
+            runtime.docker = docker
+
+            runtime.start()
+            TrialContainer._unregister_active_container('container')
+
+        self.assertEqual(
+            str(runtime.trial_mount_dir / 'dictionary.dict'),
+            docker.spec.env['FM_DICTIONARY'],
+        )
 
     def test_start_registers_container_before_docker_start(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

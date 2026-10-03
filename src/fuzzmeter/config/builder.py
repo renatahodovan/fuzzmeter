@@ -20,6 +20,9 @@ import yaml
 from .models import Benchmark, CampaignCase, CampaignConfig, CampaignSettings, Fuzzer, FuzzTarget
 
 IDENTIFIER_RE = re.compile(r'^[a-zA-Z0-9_.-]+$')
+# One AFL/libFuzzer dictionary entry: an optional name and level, then a quoted string
+# with \\, \" and \xHH escapes.
+DICTIONARY_ENTRY_RE = re.compile(r'(?:[A-Za-z0-9_]+(?:@\d+)?\s*=\s*)?"(?:[^"\\]|\\[\\"]|\\x[0-9A-Fa-f]{2})*"')
 INPUT_MODE_OPTIONS = ('in_process', 'file', 'stdin')
 LOG = logging.getLogger(__name__)
 
@@ -114,13 +117,34 @@ def _fuzz_target_from_config(benchmark_dir: Path, required_benchmark: str, requi
     if compile_jobs is not None:
         compile_jobs = _normalized_int_value('build.compile_jobs', compile_jobs, 1)
 
+    dictionary = fuzz_target_data.get('dictionary')
+    if dictionary is not None:
+        dictionary = _load_dictionary(benchmark_dir, dictionary, f'{path}: fuzz_targets[{required_fuzz_target!r}].dictionary')
+
     return FuzzTarget(benchmark=Benchmark(name=benchmark, src_dir=benchmark_dir, config_path=path),
                       fuzz_target=required_fuzz_target,
                       input_mode=input_mode,
                       display_name=display_name.strip(),
                       target_timeout_s=timeout_s,
                       fuzzer_overrides=fuzzer_overrides,
-                      build_compile_jobs=compile_jobs)
+                      build_compile_jobs=compile_jobs,
+                      dictionary=dictionary)
+
+
+def _load_dictionary(benchmark_dir: Path, value: Any, where: str) -> Path:
+    '''Resolve a dictionary path relative to the benchmark directory and check its entries.'''
+    if not isinstance(value, str) or not value or Path(value).is_absolute():
+        raise ValueError(f'{where} must be a path relative to the benchmark directory; got {value!r}.')
+    dictionary = (benchmark_dir / value).resolve()
+    if not dictionary.is_relative_to(benchmark_dir.resolve()):
+        raise ValueError(f'{where} must stay inside the benchmark directory; got {value!r}.')
+    if not dictionary.is_file():
+        raise FileNotFoundError(f'{where} does not exist: {dictionary}')
+    for lineno, line in enumerate(dictionary.read_text(encoding='utf-8', errors='replace').splitlines(), 1):
+        entry = line.strip()
+        if entry and not entry.startswith('#') and not DICTIONARY_ENTRY_RE.fullmatch(entry):
+            raise ValueError(f'{where}: {dictionary}:{lineno} is not a dictionary entry: {line!r}')
+    return dictionary
 
 
 def _normalized_int_value(name: str, value: str, min_value: int, max_value: int | None = None) -> int:
@@ -138,9 +162,13 @@ def _load_campaign_settings(data: dict[str, Any]) -> CampaignSettings:
     build_data = data.get('build') or {}
     if not isinstance(build_data, dict):
         raise TypeError('Campaign build configuration must be a mapping.')
+    dictionaries = run_data.get('dictionaries', CampaignSettings.dictionaries)
+    if not isinstance(dictionaries, bool):
+        raise TypeError(f'run.dictionaries must be true or false; got {dictionaries!r}.')
 
     unknown_run_keys = set(run_data) - {
-        'cpus_per_trial', 'memory', 'memory_swap', 'parallel_jobs', 'repetitions', 'snapshot', 'time_seconds', 'tmpfs_workdir',
+        'cpus_per_trial', 'dictionaries', 'memory', 'memory_swap', 'parallel_jobs', 'repetitions', 'snapshot',
+        'time_seconds', 'tmpfs_workdir',
     }
     if unknown_run_keys:
         LOG.warning('Unknown campaign run keys: %s', ', '.join(sorted(map(str, unknown_run_keys))))
@@ -183,6 +211,7 @@ def _load_campaign_settings(data: dict[str, Any]) -> CampaignSettings:
             None if run_data.get('cpus_per_trial') is None
             else _normalized_int_value('cpus_per_trial', run_data['cpus_per_trial'], 1)
         ),
+        dictionaries=dictionaries,
     )
 
 

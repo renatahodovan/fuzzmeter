@@ -11,7 +11,6 @@ COPY benchmark.yaml /benchmark.yaml
 COPY jerry_port_fatal_abort.c "${SRC}/jerryscript/jerry-main/"
 COPY jerry_seed_corpus.zip "${OUT}/jerry_seed_corpus.zip"
 COPY grammarinator/ $SRC/grammarinator
-COPY jerry.dict $SRC/jerry.dict
 
 WORKDIR ${SRC}/jerryscript
 

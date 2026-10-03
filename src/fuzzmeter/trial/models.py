@@ -19,6 +19,7 @@ FUZZ_DIR = Path('work')
 SNAPSHOTS_DIR = Path('snapshots')
 LOGS_DIR = Path('logs')
 FUZZER_LOG = Path('logs/fuzzer.log')
+DICTIONARY_FILE = Path('dictionary.dict')
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class TrialConfig:
     output_paths: OutputPaths
     trial_timeout: int
     snapshot_preprocess: Path | None
+    dictionary: Path | None
 
     @property
     def fuzz_target(self) -> FuzzTarget:

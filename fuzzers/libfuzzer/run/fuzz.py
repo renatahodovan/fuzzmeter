@@ -60,7 +60,7 @@ def run_fuzzer(input_corpus, output_corpus, target_binary, extra_flags=None):
             break
 
     flags = [f'-artifact_prefix={crashes_dir}/']
-    dictionary_path = utils.get_dictionary_path(target_binary)
+    dictionary_path = utils.get_dictionary_path()
     if dictionary_path:
         flags.append('-dict=' + dictionary_path)
 
