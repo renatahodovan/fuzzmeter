@@ -1,0 +1,22 @@
+parent: aflplusplus
+# ATNwalk cannot encode raw inputs, so it starts from encodings of random walks.
+runs_seeds: false
+source_dependencies:
+  - grammarinator
+runtime:
+  env:
+    AFL_CUSTOM_MUTATOR_ONLY: 1
+    AFL_CUSTOM_MUTATOR_LIBRARY: /out/atnwalk.so
+    AFL_POST_PROCESS_KEEP_ORIGINAL: 1
+    AFL_DISABLE_TRIM: 1
+allowed_fuzz_targets:
+  - jerryscript:jerry
+  - quickjs:fuzz_eval
+  - libxml2:xml_plain
+  - pcre2:pattern
+  - mruby:mruby_fuzzer
+  - php:fuzz_execute
+  - sqlite3:sqlite
+  - jsoncpp:jsoncpp
+  - lua:fuzz_lua
+  - libxslt:xslt

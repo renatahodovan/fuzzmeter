@@ -1,0 +1,37 @@
+Fix of afl-fuzz of AFL++ v4.35c, applied by the FuzzMeter builder for ATNwalk:
+- with AFL_POST_PROCESS_KEEP_ORIGINAL, which calibration always sets, write_to_testcase swapped
+  the out and out_scratch buffers back even when post-processing had not swapped them, i.e.,
+  when the post-processing of the custom mutator failed or returned the buffer that it got.
+  fuzz_one then went on writing a buffer that a later post-processing reallocated, until
+  afl-fuzz crashed with a segmentation fault.
+AFL++ fixed it the same way upstream in 414c7660 (v5.01c).
+
+diff --git a/src/afl-fuzz-run.c b/src/afl-fuzz-run.c
+index 6ff3ad94..95569644 100644
+--- a/src/afl-fuzz-run.c
++++ b/src/afl-fuzz-run.c
+@@ -191,6 +191,7 @@ u32 __attribute__((hot)) write_to_testcase(afl_state_t *afl, void **mem,
+     ssize_t new_size = len;
+     u8     *new_mem = *mem;
+     u8     *new_buf = NULL;
++    u8      did_swap = 0;
+ 
+     LIST_FOREACH(&afl->custom_mutator_list, struct custom_mutator, {
+ 
+@@ -257,6 +258,7 @@ u32 __attribute__((hot)) write_to_testcase(afl_state_t *afl, void **mem,
+ 
+       *mem = new_buf;
+       afl_swap_bufs(AFL_BUF_PARAM(out), AFL_BUF_PARAM(out_scratch));
++      did_swap = 1;
+ 
+     }
+ 
+@@ -292,7 +294,7 @@ u32 __attribute__((hot)) write_to_testcase(afl_state_t *afl, void **mem,
+ 
+       len = new_size;
+ 
+-    } else {
++    } else if (did_swap) {
+ 
+       /* restore the original memory which was saved in new_mem */
+       *mem = new_mem;

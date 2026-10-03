@@ -49,3 +49,10 @@ fuzz_targets:
             ANTLR_GRAMMARS:
               - grammarinator/JSONLexer.g4
               - grammarinator/JSONParser.g4
+      atnwalk:
+        build:
+          env:
+            ANTLR_RULE: json
+            ANTLR_GRAMMARS:
+              - grammarinator/JSONLexer.g4
+              - grammarinator/JSONParser.g4

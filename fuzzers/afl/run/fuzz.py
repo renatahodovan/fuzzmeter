@@ -65,8 +65,9 @@ def run_afl_fuzz(input_corpus,
                  target_binary,
                  input_mode='file',
                  additional_flags=None,
-                 hide_output=False):
-    """Run afl-fuzz."""
+                 hide_output=False,
+                 cwd=None):
+    """Run afl-fuzz, by default from the fuzzer's directory."""
     additional_flags = list(additional_flags or [])
 
     # Spawn the afl fuzzing process.
@@ -104,7 +105,7 @@ def run_afl_fuzz(input_corpus,
 
     print('[run_afl_fuzz] AFL related envs: ', ' '.join(f'{k}={v}' for k, v in os.environ.items() if 'AFL' in k))
     print('[run_afl_fuzz] Running command: ' + ' '.join(command) + ' from ' + os.getcwd())
-    cwd = f'/opt/fuzzmeter/fuzzers/{os.environ["FUZZER"]}'
+    cwd = cwd or f'/opt/fuzzmeter/fuzzers/{os.environ["FUZZER"]}'
     output = subprocess.DEVNULL if hide_output else None
     result = subprocess.run(command, cwd=cwd, stdout=output, stderr=output, check=False)
     utils.report_exit(command, result.returncode)

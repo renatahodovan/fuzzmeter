@@ -70,3 +70,11 @@ fuzz_targets:
         build:
           env:
             GRAMATRON_NATIVE_GRAMMAR: /atnwalk-grammars/gramatron/Lua_automata.json
+      atnwalk:
+        build:
+          env:
+            ANTLR_RULE: start_
+            ANTLR_GRAMMARS:
+              - grammarinator/LuaLexer.g4
+              - grammarinator/LuaParser.g4
+            ATNWALK_NATIVE_GRAMMAR: /atnwalk-grammars/antlr4/Lua.g4

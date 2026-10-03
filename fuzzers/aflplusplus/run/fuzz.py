@@ -37,7 +37,8 @@ def fuzz(input_corpus,
          input_mode: str,
          flags=(),
          skip=False,
-         no_cmplog=False):  # pylint: disable=too-many-arguments
+         no_cmplog=False,
+         cwd=None):  # pylint: disable=too-many-arguments
     """Run fuzzer."""
     # The target binary is a copy taken out of the runner image, whose /out still holds what the
     # build put next to it, the CmpLog build among them.
@@ -79,7 +80,8 @@ def fuzz(input_corpus,
                                 output_corpus,
                                 target_binary,
                                 input_mode=input_mode,
-                                additional_flags=flags)
+                                additional_flags=flags,
+                                cwd=cwd)
         return
 
     # The instances run with the very same flags, only one of them as the main that the others
@@ -91,7 +93,8 @@ def fuzz(input_corpus,
                             output_corpus,
                             target_binary,
                             input_mode=input_mode,
-                            additional_flags=[*flags, '-z', '-M' if index == 0 else '-S', name])
+                            additional_flags=[*flags, '-z', '-M' if index == 0 else '-S', name],
+                            cwd=cwd)
             for index, name in enumerate(instances)
         ]
         for future in futures:

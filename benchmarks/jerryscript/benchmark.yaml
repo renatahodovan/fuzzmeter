@@ -60,3 +60,11 @@ fuzz_targets:
         build:
           env:
             GRAMATRON_NATIVE_GRAMMAR: /afl/custom_mutators/gramatron/grammars/js/source_automata.json
+      atnwalk:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            ATNWALK_NATIVE_GRAMMAR: /atnwalk-grammars/antlr4/JavaScript.g4

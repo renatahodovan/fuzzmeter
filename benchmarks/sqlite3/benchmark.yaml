@@ -51,3 +51,11 @@ fuzz_targets:
         build:
           env:
             GRAMATRON_NATIVE_GRAMMAR: /atnwalk-grammars/gramatron/SQLite_automata.json
+      atnwalk:
+        build:
+          env:
+            ANTLR_RULE: parse
+            ANTLR_GRAMMARS:
+              - grammarinator/SQLiteLexer.g4
+              - grammarinator/SQLiteParser.g4
+            ATNWALK_NATIVE_GRAMMAR: /atnwalk-grammars/antlr4/SQLite.g4

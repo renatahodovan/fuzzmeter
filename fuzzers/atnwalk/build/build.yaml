@@ -1,0 +1,7 @@
+parent: aflplusplus
+source_dependencies:
+  - bnf
+build:
+  # No cmplog, as in the ATNwalk evaluation: redqueen would mutate encoded inputs.
+  build_modes:
+    - tracepc
