@@ -6,7 +6,7 @@
 # This file may not be copied, modified, or distributed except
 # according to those terms.
 
-'''Decode Grammarinator snapshot inputs before coverage reproduction.'''
+'''Decode snapshot inputs before coverage reproduction, by default Grammarinator trees.'''
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import traceback
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -52,8 +53,13 @@ def _is_snapshot_input_file(path: Path, root: Path) -> bool:
     return all(not part.startswith('.') for part in rel_path.parts)
 
 
-def main() -> None:
-    '''Decode snapshot input files in-place when they are Grammarinator trees.'''
+def main(decode_command: Callable[[str, list[str]], list[str]] | None = None) -> None:
+    '''Decode snapshot input files in-place by running a decoder in the runner image.
+
+    ``decode_command`` returns the decoder command line for an output directory and a batch of
+    input files (container paths); by default, it runs the Grammarinator tree decoder of the
+    fuzz target.
+    '''
     logging.basicConfig(level=logging.INFO, format='%(levelname)s:%(name)s:%(message)s')
 
     fuzzer = os.environ['FM_FUZZER']
@@ -95,8 +101,13 @@ def main() -> None:
         return
 
     mount_root = host_snapshot_dir.parent
-    decode_bin = f'/out/grammarinator-decode-{fuzz_target}'
-    LOG.debug('Decoding %d snapshot trees with %s with %d jobs', len(input_files), decode_bin, jobs)
+    if decode_command is None:
+        decode_bin = f'/out/grammarinator-decode-{fuzz_target}'
+
+        def decode_command(out_dir: str, input_paths: list[str]) -> list[str]:
+            return [decode_bin, '-o', out_dir, *input_paths]
+
+    LOG.debug('Decoding %d snapshot inputs with %d jobs', len(input_files), jobs)
 
     def _chunks(seq, n):
         if n <= 0:
@@ -117,13 +128,10 @@ def main() -> None:
             *(['-v', f'{os.environ["FM_TMPFS_RUN_DIR"]}:{os.environ["FM_TMPFS_RUN_DIR"]}:ro']
               if os.environ.get('FM_TMPFS_RUN_DIR') else []),
             runner_image,
-            decode_bin,
-            '-o',
-            _container_path(host_snapshot_dir, mount_root),
-            *[
-                _container_path(host_tmp_dir / path.relative_to(tmp_dir), mount_root)
-                for path in batch_files
-            ],
+            *decode_command(
+                _container_path(host_snapshot_dir, mount_root),
+                [_container_path(host_tmp_dir / path.relative_to(tmp_dir), mount_root) for path in batch_files],
+            ),
         ]
 
 
