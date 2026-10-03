@@ -81,7 +81,9 @@ git config --global --add safe.directory '*'
 # Build the project and fuzzers.
 [[ -e build ]] && rm -rf build
 cmake "${cmake_args[@]}" -S . -B build -G Ninja
-cmake --build build --parallel --verbose
+# Only the Lua library is needed; lunapark's own test fuzzers would link
+# $LIB_FUZZING_ENGINE as a single CMake item, which breaks with several libraries.
+cmake --build build --parallel --verbose --target patched-lua
 
 LUALIB_PATH="$SRC/testdir/build/lua-master/source/"
 AFL_RT=""
@@ -95,8 +97,12 @@ for cand in /afl/afl-compiler-rt.o /afl/afl-compiler-rt-64.o; do
     break
   fi
 done
-$CC $CFLAGS $AFL_SAN_COV -I$LUALIB_PATH -c $SRC/fuzz_lua.c -o fuzz_lua.o
-$CXX $CXXFLAGS $AFL_SAN_COV $LIB_FUZZING_ENGINE fuzz_lua.o -o $OUT/fuzz_lua $LUALIB_PATH/liblua.a $AFL_RT
+EXTRA_FLAGS=""
+if [ "$FUZZER" = "libfuzzer_grammarinator" ]; then
+  EXTRA_FLAGS=$LIBFUZZER_FLAGS
+fi
+$CC $CFLAGS $AFL_SAN_COV $EXTRA_FLAGS -I$LUALIB_PATH -c $SRC/fuzz_lua.c -o fuzz_lua.o
+$CXX $CXXFLAGS $AFL_SAN_COV fuzz_lua.o -o $OUT/fuzz_lua $LUALIB_PATH/liblua.a $LIB_FUZZING_ENGINE $AFL_RT
 
 # If the dict filename is the same as your target binary name
 # (i.e. `%fuzz_target%.dict`), it will be automatically used.
