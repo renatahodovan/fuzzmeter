@@ -68,3 +68,11 @@ fuzz_targets:
               - grammarinator/JavaScriptLexer.g4
               - grammarinator/generate/JavaScriptParser.g4
             ATNWALK_NATIVE_GRAMMAR: /atnwalk-grammars/antlr4/JavaScript.g4
+      nautilus:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/javascript_new.py

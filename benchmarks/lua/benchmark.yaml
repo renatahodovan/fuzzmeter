@@ -78,3 +78,11 @@ fuzz_targets:
               - grammarinator/LuaLexer.g4
               - grammarinator/LuaParser.g4
             ATNWALK_NATIVE_GRAMMAR: /atnwalk-grammars/antlr4/Lua.g4
+      nautilus:
+        build:
+          env:
+            ANTLR_RULE: start_
+            ANTLR_GRAMMARS:
+              - grammarinator/LuaLexer.g4
+              - grammarinator/LuaParser.g4
+            NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/lua.py

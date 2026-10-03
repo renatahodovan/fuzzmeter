@@ -1,0 +1,7 @@
+parent: aflplusplus
+source_dependencies:
+  - bnf
+build:
+  # Nautilus speaks the old AFL forkserver protocol and reads a 64 KiB map only.
+  build_modes:
+    - classic
