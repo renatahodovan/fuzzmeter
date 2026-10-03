@@ -1,0 +1,226 @@
+Fixes to the Gramatron custom mutator of AFL++ b5aab68, on top of the fixes that are upstream by
+then (the random number helper, the seed replacements without a NUL byte, the culling of the dead
+ends that a stack limit leaves), applied by the FuzzMeter builder:
+- keep the automaton walk of queue/<name> in queue/.<name>.aut, a hidden file, so that the
+  walks are not taken for test cases;
+- let the GNF converter reuse only the nonterminals it introduced for a terminal or a rule
+  prefix, since reusing a nonterminal of the grammar changed the language and could make a
+  rule left-recursive, which the converter then expanded until it ran out of memory;
+- look up the states of the automaton by their stack in a dictionary instead of comparing
+  the stack of every state, which made the construction quadratic;
+- unparse a walk with memcpy instead of strcat, which scans the output so far for every
+  terminal and made the runs of long walks very slow;
+- grow the arrays of the walks twofold instead of by sizeof(terminal), which slice() then
+  allocated and zeroed for every mutant and write_input() wrote into the walk files;
+- do not run a mutant longer than the max_size of AFL++: the recursive mutation and the
+  splice lengthen the walks, so without a bound the walks of the queue kept growing.
+All but the hidden walk files are fixes meant for upstream AFL++.
+
+diff --git a/custom_mutators/gramatron/gramfuzz-util.c b/custom_mutators/gramatron/gramfuzz-util.c
+index 331fd59..9f6a05d 100644
+--- a/custom_mutators/gramatron/gramfuzz-util.c
++++ b/custom_mutators/gramatron/gramfuzz-util.c
+@@ -30,7 +30,7 @@ void insertArray(Array *a, int state, char *symbol, size_t symbol_len,
+   terminal *term_ptr;
+   if (a->used == a->size) {
+ 
+-    a->size = a->size * sizeof(terminal);
++    a->size = a->size * 2;
+     a->start = (terminal *)realloc(a->start, a->size * sizeof(terminal));
+ 
+   }
+@@ -157,17 +157,17 @@ u8 *unparse_walk(Array *input) {
+   terminal *term_ptr;
+   int       offset = 0;
+   u8       *unparsed = (u8 *)malloc(input->inputlen + 1);
+-  term_ptr = &input->start[offset];
+-  strcpy(unparsed, term_ptr->symbol);
+-  offset += 1;
++  u8       *end = unparsed;
+   while (offset < input->used) {
+ 
+     term_ptr = &input->start[offset];
+-    strcat(unparsed, term_ptr->symbol);
++    memcpy(end, term_ptr->symbol, term_ptr->symbol_len);
++    end += term_ptr->symbol_len;
+     offset += 1;
+ 
+   }
+ 
++  *end = '\0';
+   return unparsed;
+ 
+ }
+diff --git a/custom_mutators/gramatron/gramfuzz.c b/custom_mutators/gramatron/gramfuzz.c
+index 20bff3f..b751f88 100644
+--- a/custom_mutators/gramatron/gramfuzz.c
++++ b/custom_mutators/gramatron/gramfuzz.c
+@@ -32,6 +32,16 @@ typedef struct my_mutator {
+ 
+ 
+ 
++/* Keep the walk of a queue entry in a hidden file next to it, so that tools
++   reading the queue do not take it for a test case. */
++static u8 *automaton_filename(const u8 *queue_fn) {
++
++  const u8 *name = (const u8 *)strrchr((const char *)queue_fn, '/');
++  name = name ? name + 1 : queue_fn;
++  return alloc_printf("%.*s.%s.aut", (int)(name - queue_fn), queue_fn, name);
++
++}
++
+ state *create_pda(u8 *automaton_file) {
+   // changed from json_object to cJSON
+   cJSON       *parsed_json;
+@@ -221,7 +231,7 @@ size_t afl_custom_fuzz(my_mutator_t *data, uint8_t *buf, size_t buf_size,
+     struct queue_entry *q = data->afl->queue_buf[tid];
+ 
+     // Read the input representation for the splice candidate
+-    u8    *automaton_fn = alloc_printf("%s.aut", q->fname);
++    u8    *automaton_fn = automaton_filename(q->fname);
+     Array *spliceCandidate = read_input(pda, automaton_fn);
+ 
+     if (spliceCandidate) {
+@@ -255,6 +265,9 @@ size_t afl_custom_fuzz(my_mutator_t *data, uint8_t *buf, size_t buf_size,
+   else
+     data->mut_idx += 1;
+ 
++  // A mutant longer than max_size is not run, its walk would keep growing
++  if (data->mutated_walk->inputlen > max_size) { return 0; }
++
+   // Unparse the mutated automaton walk
+   if (data->unparsed_input) { free(data->unparsed_input); }
+   data->unparsed_input = unparse_walk(data->mutated_walk);
+@@ -280,7 +293,7 @@ u8 afl_custom_queue_new_entry(my_mutator_t  *data,
+   Array *new_input;
+   s32    fd;
+ 
+-  automaton_fn = alloc_printf("%s.aut", filename_new_queue);
++  automaton_fn = automaton_filename(filename_new_queue);
+   // Check if this method is being called during initialization
+ 
+   // fprintf(stderr, "new: %s, old: %s, auto: %s\n",
+@@ -333,7 +346,7 @@ u8 afl_custom_queue_new_entry(my_mutator_t  *data,
+ uint8_t afl_custom_queue_get(my_mutator_t *data, const uint8_t *filename) {
+ 
+   // get the filename
+-  u8         *automaton_fn = alloc_printf("%s.aut", filename);
++  u8         *automaton_fn = automaton_filename(filename);
+   IdxMap_new *statemap_ptr;
+   terminal   *term_ptr;
+   int         state;
+diff --git a/custom_mutators/gramatron/preprocess/construct_automata.py b/custom_mutators/gramatron/preprocess/construct_automata.py
+index 075334b..3f841cd 100644
+--- a/custom_mutators/gramatron/preprocess/construct_automata.py
++++ b/custom_mutators/gramatron/preprocess/construct_automata.py
+@@ -1,14 +1,16 @@
+ import sys
+ import json
+ import re
+-from collections import defaultdict
++from collections import defaultdict, deque
+ # import pygraphviz as pgv
+ 
+ gram_data = None
+ state_count = 1
+ pda = []
+-worklist = []
++worklist = deque()
+ state_stacks = {} 
++# The first state created for each stack content, as the order of the stack does not count
++stack_states = {}
+ 
+ # === If user provides upper bound on the stack size during FSA creation ===
+ # Specifies the upper bound to which the stack is allowed to grow
+@@ -37,7 +39,7 @@ def main(grammar, limit):
+         # Take an element from the worklist
+         # print ('================')
+         # print ('Worklist:', worklist)
+-        element = worklist.pop(0)
++        element = worklist.popleft()
+         prep_transitions(element)
+     
+     pda_file = filename + '_transition.json'
+@@ -79,7 +81,7 @@ def prep_transitions(element):
+     '''
+     Generates transitions
+     '''
+-    global gram_data, state_count, pda, worklist, state_stacks, stack_limit, unexpanded_rules
++    global gram_data, state_count, pda, worklist, state_stacks, stack_states, stack_limit, unexpanded_rules
+     state = element[0]
+     try:
+         nonterminal = element[1][0] 
+@@ -117,17 +119,13 @@ def prep_transitions(element):
+         # Check if a recursive transition state being created, if so make a backward
+         # edge and don't add anything to the worklist
+         # print (state_stacks)
+-        if state_stacks:
+-            for state_element, stack in state_stacks.items():
+-                # print ('Stack:', sorted(stack))
+-                # print ('State stack:', sorted(state_stack))
+-                if sorted(stack) == sorted(state_stack):
+-                    transition['dest'] = state_element
+-                    # print ('Recursive:', transition)
+-                    pda.append(transition)
+-                    count += 1
+-                    isRecursive = True
+-                    break 
++        state_element = stack_states.get(tuple(sorted(state_stack)))
++        if state_element is not None:
++            transition['dest'] = state_element
++            # print ('Recursive:', transition)
++            pda.append(transition)
++            count += 1
++            isRecursive = True
+         # If a recursive transition exercised don't add the same transition as a new
+         # edge, continue onto the next transitions
+         if isRecursive:
+@@ -146,6 +144,7 @@ def prep_transitions(element):
+         pda.append(transition)
+         worklist.append([transition['dest'], transition['stack']])
+         state_stacks[transition['dest']] = state_stack
++        stack_states.setdefault(tuple(sorted(state_stack)), transition['dest'])
+         state_count += 1
+         count += 1
+ 
+diff --git a/custom_mutators/gramatron/preprocess/gnf_converter.py b/custom_mutators/gramatron/preprocess/gnf_converter.py
+index 05aa261..ccc9cf6 100644
+--- a/custom_mutators/gramatron/preprocess/gnf_converter.py
++++ b/custom_mutators/gramatron/preprocess/gnf_converter.py
+@@ -8,6 +8,8 @@ from collections import defaultdict
+ 
+ NONTERMINALSET = []
+ COUNT = 1
++# The nonterminals introduced for a terminal or a rule prefix, by the string they stand for
++INTRODUCED = {}
+ 
+ def main(grammar_file, out, start):
+     grammar = None
+@@ -201,6 +203,7 @@ def remove_mixed(grammar):
+                     else:
+                         new_nonterm = get_nonterminal()
+                         new_grammar[new_nonterm].append(token)
++                        INTRODUCED[token] = new_nonterm
+                         regen_rule.append(new_nonterm)
+                 else:
+                     regen_rule.append(token)
+@@ -224,6 +227,7 @@ def break_rules(grammar):
+                     else:
+                         nonterminal = get_nonterminal()
+                         new_grammar[nonterminal].append(' '.join(split))
++                        INTRODUCED[' '.join(split)] = nonterminal
+                         newrule = ' '.join([nonterminal, tokens[-1]])
+                         new_grammar[lhs].append(newrule)
+                 else:
+@@ -259,10 +263,7 @@ def _repopulate():
+     COUNT += 1
+ 
+ def terminal_exist(token, grammar):
+-    for nonterminal, rules in grammar.items():
+-        if token in rules:
+-            return nonterminal
+-    return None
++    return INTRODUCED.get(token)
+ 
+ 
+ 

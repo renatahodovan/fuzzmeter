@@ -1,0 +1,19 @@
+parent: aflplusplus
+# Gramatron replaces every seed by an input it generates, so the seeds are never executed.
+runs_seeds: false
+runtime:
+  env:
+    AFL_CUSTOM_MUTATOR_ONLY: 1
+    AFL_CUSTOM_MUTATOR_LIBRARY: /out/gramatron.so
+    GRAMATRON_AUTOMATION: /out/gramatron_automaton.json
+    AFL_DISABLE_TRIM: 1
+allowed_fuzz_targets:
+  - jerryscript:jerry
+  - quickjs:fuzz_eval
+  - libxml2:xml_plain
+  - mruby:mruby_fuzzer
+  - php:fuzz_execute
+  - sqlite3:sqlite
+  - jsoncpp:jsoncpp
+  - lua:fuzz_lua
+  - pcre2:pattern

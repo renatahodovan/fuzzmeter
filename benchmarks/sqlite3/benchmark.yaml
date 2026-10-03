@@ -45,3 +45,9 @@ fuzz_targets:
               - grammarinator/SQLiteLexer.g4
               - grammarinator/SQLiteParser.g4
             GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/sql_grammar.json
+      gramatron:
+        # The converted grammar has no Gramatron automaton: Gramatron's GNF conversion runs
+        # out of memory on it, so only the native variant can be built.
+        build:
+          env:
+            GRAMATRON_NATIVE_GRAMMAR: /atnwalk-grammars/gramatron/SQLite_automata.json

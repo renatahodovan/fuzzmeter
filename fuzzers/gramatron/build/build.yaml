@@ -1,0 +1,11 @@
+parent: aflplusplus
+source_dependencies:
+  - bnf
+build:
+  # No cmplog: redqueen finds reach the queue without an automaton walk, and Gramatron
+  # exits when it cannot read the walk of a queue entry.
+  build_modes:
+    - tracepc
+  env:
+    # Gramatron's own recommendation; the automaton grows exponentially with it.
+    GRAMATRON_STACK_LIMIT: 5

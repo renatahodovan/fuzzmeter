@@ -42,3 +42,10 @@ fuzz_targets:
               - grammarinator/JSONLexer.g4
               - grammarinator/JSONParser.g4
             GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/json.json
+      gramatron:
+        build:
+          env:
+            ANTLR_RULE: json
+            ANTLR_GRAMMARS:
+              - grammarinator/JSONLexer.g4
+              - grammarinator/JSONParser.g4

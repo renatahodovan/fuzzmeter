@@ -54,3 +54,9 @@ fuzz_targets:
               - grammarinator/JavaScriptLexer.g4
               - grammarinator/generate/JavaScriptParser.g4
             GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/javascript.json
+      gramatron:
+        # The converted grammar has no Gramatron automaton: Gramatron's GNF conversion runs
+        # out of memory on it, so only the native variant can be built.
+        build:
+          env:
+            GRAMATRON_NATIVE_GRAMMAR: /afl/custom_mutators/gramatron/grammars/js/source_automata.json
