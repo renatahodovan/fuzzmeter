@@ -76,3 +76,11 @@ fuzz_targets:
               - grammarinator/JavaScriptLexer.g4
               - grammarinator/generate/JavaScriptParser.g4
             NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/javascript_new.py
+      libafl_nautilus:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            LIBAFL_NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/javascript_new.py

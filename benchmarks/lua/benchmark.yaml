@@ -86,3 +86,11 @@ fuzz_targets:
               - grammarinator/LuaLexer.g4
               - grammarinator/LuaParser.g4
             NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/lua.py
+      libafl_nautilus:
+        build:
+          env:
+            ANTLR_RULE: start_
+            ANTLR_GRAMMARS:
+              - grammarinator/LuaLexer.g4
+              - grammarinator/LuaParser.g4
+            LIBAFL_NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/lua.py

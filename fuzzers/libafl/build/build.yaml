@@ -1,0 +1,6 @@
+parent: aflplusplus
+build:
+  # Without cmplog: the LibAFL fuzzers do not run a cmplog stage.
+  build_modes:
+    - tracepc
+    - dict2file

@@ -66,3 +66,10 @@ fuzz_targets:
             ANTLR_GRAMMARS:
               - grammarinator/SQLiteLexer.g4
               - grammarinator/SQLiteParser.g4
+      libafl_nautilus:
+        build:
+          env:
+            ANTLR_RULE: parse
+            ANTLR_GRAMMARS:
+              - grammarinator/SQLiteLexer.g4
+              - grammarinator/SQLiteParser.g4

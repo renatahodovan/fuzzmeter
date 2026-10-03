@@ -1,0 +1,14 @@
+parent: libafl
+# The fuzzer starts from seed trees or generated trees and executes no seed as it is.
+runs_seeds: false
+allowed_fuzz_targets:
+  - jerryscript:jerry
+  - quickjs:fuzz_eval
+  - libxml2:xml_plain
+  - pcre2:pattern
+  - mruby:mruby_fuzzer
+  - php:fuzz_execute
+  - sqlite3:sqlite
+  - jsoncpp:jsoncpp
+  - lua:fuzz_lua
+  - libxslt:xslt

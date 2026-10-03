@@ -1,0 +1,16 @@
+[package]
+name = "fuzzmeter-libafl"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+libafl = { version = "=0.16.1", features = ["nautilus", "nautilus_py"] }
+libafl_bolts = "=0.16.1"
+# The version that libafl uses, for its Signal
+nix = { version = "=0.31.3", default-features = false, features = ["signal"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
