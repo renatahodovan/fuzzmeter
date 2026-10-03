@@ -58,11 +58,10 @@ def fuzz(input_corpus,
 
     flags = list(flags)
 
-    # dictionary_path = utils.get_dictionary_path(target_binary)
-    # if dictionary_path:
-    #     flags += ['-x', dictionary_path]
-    if os.path.exists('./afl++.dict'):
-        flags += ['-x', './afl++.dict']
+    # The dictionary that the dict2file build mode collected from the target's comparisons.
+    autodict = os.path.join(target_binary_directory, 'afl++.dict')
+    if os.path.exists(autodict):
+        flags += ['-x', autodict]
 
     # Move the following to skip for upcoming _double tests:
     if os.path.exists(cmplog_target_binary) and no_cmplog is False:
