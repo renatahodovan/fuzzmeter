@@ -21,10 +21,13 @@ from typing import Any, Callable
 
 from ..config import CampaignCase
 from ..docker import DockerClient, DockerRuntime
+from .memory_budget import MEMORY_BUDGET
 
 LOG = logging.getLogger(__name__)
 DEFAULT_COVERAGE_BATCH_SIZE = 256
 COVERAGE_PIPELINE_ATTEMPTS = 3
+# Written by the coverage worker next to its other outputs.
+RESOURCE_USAGE_FILE = 'resource-usage.json'
 
 
 class CoveragePipelineError(RuntimeError):
@@ -166,25 +169,27 @@ def execute_coverage_batch(
             out_dir.mkdir(parents=True, exist_ok=True)
             work_dir.mkdir(parents=True, exist_ok=True)
 
-            docker.run(
-                image=image,
-                name=container_name,
-                env={
-                    'FM_OUT_DIR': docker.container_path(out_dir),
-                    'FM_TARGET_NAME': fuzz_target,
-                    'FM_INPUT_MODE': input_mode,
-                    'FM_INPUT_LIST': docker.container_path(input_list_path),
-                    'FM_BATCH_PROFDATA_PATH': docker.container_path(batch_profdata_path),
-                    'FM_TIMEOUT_S': str(timeout_s),
-                    'FM_WORK_DIR': docker.container_path(work_dir),
-                    'FM_LOG_LEVEL': str(os.environ.get('FM_LOG_LEVEL', 'INFO')).upper(),
-                },
-                volumes=[docker.out_volume()],
-                check=True,
-                kind='coverage',
-                trial_key=trial_key,
-                cmd=['python3', '/opt/fuzzmeter/coverage_worker.py'],
-            )
+            with MEMORY_BUDGET.admit(('batch', image)):
+                docker.run(
+                    image=image,
+                    name=container_name,
+                    env={
+                        'FM_OUT_DIR': docker.container_path(out_dir),
+                        'FM_TARGET_NAME': fuzz_target,
+                        'FM_INPUT_MODE': input_mode,
+                        'FM_INPUT_LIST': docker.container_path(input_list_path),
+                        'FM_BATCH_PROFDATA_PATH': docker.container_path(batch_profdata_path),
+                        'FM_TIMEOUT_S': str(timeout_s),
+                        'FM_WORK_DIR': docker.container_path(work_dir),
+                        'FM_LOG_LEVEL': str(os.environ.get('FM_LOG_LEVEL', 'INFO')).upper(),
+                    },
+                    volumes=[docker.out_volume()],
+                    check=True,
+                    kind='coverage',
+                    trial_key=trial_key,
+                    cmd=['python3', '/opt/fuzzmeter/coverage_worker.py'],
+                )
+            MEMORY_BUDGET.record(('batch', image), _peak_rss_bytes(out_dir))
             return
         except Exception as exc:
             if attempt == COVERAGE_PIPELINE_ATTEMPTS:
@@ -332,16 +337,18 @@ def _merge_coverage_outputs_once(
     if write_coverage_sets:
         env['FM_COVERAGE_SETS_JSON'] = docker.container_path(coverage_sets_path)
 
-    docker.run(
-        image=image,
-        name=container_name,
-        env=env,
-        volumes=[docker.out_volume()],
-        check=True,
-        kind='coverage',
-        trial_key=trial_key,
-        cmd=['python3', '/opt/fuzzmeter/coverage_worker.py'],
-    )
+    with MEMORY_BUDGET.admit(('merge', image)):
+        docker.run(
+            image=image,
+            name=container_name,
+            env=env,
+            volumes=[docker.out_volume()],
+            check=True,
+            kind='coverage',
+            trial_key=trial_key,
+            cmd=['python3', '/opt/fuzzmeter/coverage_worker.py'],
+        )
+    MEMORY_BUDGET.record(('merge', image), _peak_rss_bytes(tmp_root))
 
     if candidate_profdata not in _usable_profiles([candidate_profdata]):
         raise RuntimeError('Coverage worker did not produce a usable merged profile')
@@ -433,6 +440,11 @@ def _load_required_mapping(path: Path) -> dict[str, Any]:
 
 def _usable_profiles(paths: list[Path]) -> list[Path]:
     return [path for path in paths if path.is_file() and path.stat().st_size > 64]
+
+
+def _peak_rss_bytes(out_dir: Path) -> int | None:
+    peak = _load_json(out_dir / RESOURCE_USAGE_FILE).get('peak_rss_bytes')
+    return peak if isinstance(peak, int) else None
 
 
 def _load_json(path: Path) -> dict[str, Any]:

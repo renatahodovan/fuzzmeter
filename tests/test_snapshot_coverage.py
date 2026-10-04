@@ -102,7 +102,7 @@ class SnapshotCoverageTest(unittest.TestCase):
             bootstrap.call_args.kwargs['state_dir'],
         )
 
-    def test_trial_merges_run_serially(self) -> None:
+    def test_trial_merges_use_the_measurement_jobs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             trial = _trial_instance(root)
@@ -115,7 +115,7 @@ class SnapshotCoverageTest(unittest.TestCase):
                  patch('fuzzmeter.snapshot.coverage.build_coverage_batches', return_value=[Mock()]), \
                  patch('fuzzmeter.snapshot.coverage.execute_coverage_batches') as execute_batches, \
                  patch('fuzzmeter.snapshot.coverage.apply_snapshot_summary'), \
-                 patch('fuzzmeter.snapshot.coverage.run_parallel_jobs', return_value=[{}]) as run_merges:
+                 patch('fuzzmeter.snapshot.coverage.run_parallel_jobs', side_effect=lambda **kwargs: [{}] * kwargs['total']) as run_merges:
                 process_snapshot_coverage(
                     db=Mock(),
                     run_dir=root / 'run',
@@ -130,7 +130,7 @@ class SnapshotCoverageTest(unittest.TestCase):
                 )
 
         self.assertEqual(12, execute_batches.call_args.kwargs['jobs'])
-        self.assertEqual(1, run_merges.call_args.kwargs['jobs'])
+        self.assertEqual([12, 12], [call.kwargs['jobs'] for call in run_merges.call_args_list])
 
     def test_campaign_coverage_is_merged_only_on_exporting_ticks_for_every_case(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

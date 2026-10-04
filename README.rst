@@ -226,9 +226,12 @@ The most important campaign fields are:
    * - ``run.snapshot.jobs``
      - Part of the job budget reserved for snapshot measurement workers,
        ``1`` by default. It must stay below ``run.parallel_jobs``; ``0`` lets
-       the run split the budget itself. Coverage merges load the whole coverage
-       mapping, so they never run wider than this budget. Replay runs measure
-       with the whole ``run.parallel_jobs`` but merge within this budget too.
+       the run split the budget itself. Replay runs measure with the whole
+       ``run.parallel_jobs``. Within the budget, a coverage replay or merge
+       starts only when the host memory covers its peak, which is measured
+       per coverage image and kind of job: the first one of a kind runs
+       alone, later ones run side by side as long as the available memory,
+       less a tenth of the total, covers 1.5 times the largest peak seen.
    * - ``run.snapshot.export_every_ticks``
      - Merge the campaign coverage of each fuzzer-target pair (the union of its
        repetitions), render its HTML coverage report and write the coverage

@@ -137,8 +137,9 @@ def measure_seed_baselines(
         jobs=jobs,
     )
 
-    # Merge baselines only after every batch has finished, one at a time: each merge loads the whole coverage mapping.
-    with cf.ThreadPoolExecutor(max_workers=1) as executor:
+    # Merge baselines only after every batch has finished; each merge loads the whole coverage
+    # mapping, so the memory budget decides how many run at once.
+    with cf.ThreadPoolExecutor(max_workers=jobs) as executor:
         futures = [
             executor.submit(
                 _merge_seed_baseline,

@@ -21,6 +21,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fuzzmeter.reporting.keys import COV_METRICS
+from fuzzmeter.repro import coverage_measure
 from fuzzmeter.resources.instrumentation.coverage import build as coverage_build
 from tests.support.entrypoints import load_entrypoint
 
@@ -652,6 +653,17 @@ TOTAL                                        31                 5    83.87%     
         self.assertNotIn('jobs', diagnostics)
         self.assertEqual({'missing_profraw': 2}, diagnostics['status_counts'])
         merge_profiles.assert_not_called()
+
+    def test_worker_records_its_memory_peak(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_dir = Path(tmp_dir)
+            coverage_worker._write_resource_usage(out_dir)
+            usage = json.loads((out_dir / coverage_worker.RESOURCE_USAGE_FILE).read_text(encoding='utf-8'))
+
+        # The host reads the file under its own name for it; the entrypoint cannot import it.
+        self.assertEqual(coverage_measure.RESOURCE_USAGE_FILE, coverage_worker.RESOURCE_USAGE_FILE)
+        self.assertIsInstance(usage['peak_rss_bytes'], int)
+        self.assertGreater(usage['peak_rss_bytes'], 0)
 
     def test_finalize_mode_without_profdata_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

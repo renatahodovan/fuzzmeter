@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import resource
 import shutil
 import subprocess
 import time
@@ -42,6 +43,7 @@ LOG = logging.getLogger(__name__)
 PROFDATA_MERGE_CHUNK_SIZE = 512
 TOOL_DIAGNOSTIC_LINE_LIMIT = 200
 TOOL_TIMEOUT_ENV = 'FM_LLVM_TOOL_TIMEOUT_S'
+RESOURCE_USAGE_FILE = 'resource-usage.json'
 
 
 @dataclass(frozen=True)
@@ -122,8 +124,9 @@ def main() -> None:
 
     if cfg.batch_profdata is not None:
         _run_batch_mode(cfg)
-        return
-    _run_finalize_mode(cfg)
+    else:
+        _run_finalize_mode(cfg)
+    _write_resource_usage(cfg.out_dir)
 
 
 def _run_batch_mode(cfg: WorkerConfig) -> None:
@@ -178,6 +181,18 @@ def _run_finalize_mode(cfg: WorkerConfig) -> None:
         raise RuntimeError('Merged coverage profile is unavailable')
 
     _write_coverage_outputs(cfg)
+
+
+def _write_resource_usage(out_dir: Path) -> None:
+    '''Record the memory peak of the worker for the host to size how many workers run at once.
+
+    The tools run one after the other, so the worker and its largest tool bound the peak.
+    '''
+    peak_kib = (
+        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        + resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    )
+    (out_dir / RESOURCE_USAGE_FILE).write_text(json.dumps({'peak_rss_bytes': peak_kib * 1024}), encoding='utf-8')
 
 
 def _result_payload(

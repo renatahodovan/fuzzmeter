@@ -112,9 +112,9 @@ def process_snapshot_coverage(
     if progress is not None:
         progress.start_coverage(tick_idx=tick_idx, total=len(measurements), phase='Merge')
 
-    # Each merge loads the whole coverage mapping, so keep them serial to bound memory use.
+    # Each merge loads the whole coverage mapping; the memory budget decides how many fit at once.
     summaries = run_parallel_jobs(
-        jobs=1,
+        jobs=jobs,
         total=len(measurements),
         desc=f'#{tick_idx} snapshot coverage merge',
         position=1,
@@ -155,50 +155,59 @@ def process_snapshot_coverage(
         case = trial.config.case
         campaigns[(case.fuzzer.id, case.fuzz_target.benchmark.name, case.fuzz_target.fuzz_target)] = case
 
+    merges = []
     for (fuzzer, benchmark, fuzz_target), case in sorted(campaigns.items()):
+        case_trials = [trial for trial in campaign_trials if trial.config.case is case]
         profile_inputs = []
-        for trial in campaign_trials:
-            if trial.config.case is not case:
-                continue
+        for trial in case_trials:
             profile_input = trial.layout.snapshots_dir / '.state' / 'coverage' / 'merged.profdata'
             if profile_input.is_file() and profile_input.stat().st_size > 64:
                 profile_inputs.append(profile_input)
         if not profile_inputs:
             continue
 
-        campaign_trial_keys = {
-            trial.config.trial_key
-            for trial in campaign_trials
-            if trial.config.case is case
-        }
+        campaign_trial_keys = {trial.config.trial_key for trial in case_trials}
         campaign_batches = [
             batch
             for _, batches in measurements
             for batch in batches
             if batch.trial_key in campaign_trial_keys
         ]
-
         agg_root = run_dir / 'coverage' / fuzzer / benchmark / fuzz_target / 'campaign'
-        state_dir = agg_root / '_state'
-        summary = merge_coverage_outputs(
-            docker_runtime=docker_runtime,
-            run_dir=run_dir,
-            case=case,
-            out_root=agg_root,
-            state_dir=state_dir,
-            work_dir=state_dir / '_work',
-            profile_inputs=profile_inputs,
-            render_html=write_export,
-            write_coverage_sets=write_export,
-            container_name=f'fm-{run_id}-cov-{tick_idx}-{fuzzer}-{benchmark}-{fuzz_target}-campaign',
-            measurement_context=coverage_measurement_context(
-                batches=campaign_batches,
-                image=case.images.coverage,
-                snapshot_tick=tick_idx,
-                repetitions=len(profile_inputs),
-            ),
-        )
+        merges.append(((fuzzer, benchmark, fuzz_target), case, agg_root, profile_inputs, campaign_batches))
 
+    campaign_summaries = run_parallel_jobs(
+        jobs=jobs,
+        total=len(merges),
+        desc=f'#{tick_idx} campaign coverage merge',
+        position=1,
+        leave=False,
+        submit_jobs=lambda executor: [
+            executor.submit(
+                merge_coverage_outputs,
+                docker_runtime=docker_runtime,
+                run_dir=run_dir,
+                case=case,
+                out_root=agg_root,
+                state_dir=agg_root / '_state',
+                work_dir=agg_root / '_state' / '_work',
+                profile_inputs=profile_inputs,
+                render_html=write_export,
+                write_coverage_sets=write_export,
+                container_name=f'fm-{run_id}-cov-{tick_idx}-{fuzzer}-{benchmark}-{fuzz_target}-campaign',
+                measurement_context=coverage_measurement_context(
+                    batches=campaign_batches,
+                    image=case.images.coverage,
+                    snapshot_tick=tick_idx,
+                    repetitions=len(profile_inputs),
+                ),
+            )
+            for (fuzzer, benchmark, fuzz_target), case, agg_root, profile_inputs, campaign_batches in merges
+        ],
+    )
+
+    # Persist campaign summaries only after every merge has succeeded.
+    for ((fuzzer, benchmark, fuzz_target), _, agg_root, _, _), summary in zip(merges, campaign_summaries, strict=True):
         coverage_sets_json_rel = None
         coverage_sets = agg_root / 'coverage-sets.json'
         if coverage_sets.exists():
