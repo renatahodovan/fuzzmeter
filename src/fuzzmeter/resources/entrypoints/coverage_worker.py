@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import hashlib
 import json
@@ -18,6 +19,7 @@ import os
 import re
 import resource
 import shutil
+import signal
 import subprocess
 import time
 
@@ -44,6 +46,9 @@ PROFDATA_MERGE_CHUNK_SIZE = 512
 TOOL_DIAGNOSTIC_LINE_LIMIT = 200
 TOOL_TIMEOUT_ENV = 'FM_LLVM_TOOL_TIMEOUT_S'
 RESOURCE_USAGE_FILE = 'resource-usage.json'
+# Allowance on top of libFuzzer's own timeout detection before a silent merge is deemed hung.
+INPROCESS_BATCH_SLACK_S = 60
+INPROCESS_MERGE_POLL_S = 1
 
 
 @dataclass(frozen=True)
@@ -138,7 +143,7 @@ def _run_batch_mode(cfg: WorkerConfig) -> None:
 
     (profraws_dir.parent / 'artifacts').mkdir(parents=True, exist_ok=True)
     if inputs and cfg.input_mode == 'in_process':
-        results = [_execute_inprocess_batch(cfg, inputs, profraws_dir)]
+        results = _execute_inprocess_batch(cfg, inputs, profraws_dir)
     else:
         results = [_execute_one_input(cfg, input_path, index, profraws_dir) for index, input_path in enumerate(inputs)]
 
@@ -260,40 +265,75 @@ def _execute_one_input(cfg: WorkerConfig, input_path: str, index: int, profraws_
     )
 
 
-def _execute_inprocess_batch(cfg: WorkerConfig, inputs: list[str], profraws_dir: Path) -> dict[str, Any]:
+def _execute_inprocess_batch(cfg: WorkerConfig, inputs: list[str], profraws_dir: Path) -> list[dict[str, Any]]:
     env = os.environ.copy()
     env['LLVM_PROFILE_FILE'] = str(profraws_dir / 'batch000000.%p.%m.tmp')
     batch_input_dir = _link_batch_inputs(inputs=inputs, work_dir=cfg.work_dir)
     merge_output_dir = cfg.work_dir / 'merge_output'
     shutil.rmtree(merge_output_dir, ignore_errors=True)
     merge_output_dir.mkdir(parents=True, exist_ok=True)
+    unit_timeout_s = max(1, int(cfg.timeout_s))
+    control_path = cfg.work_dir / 'merge_control'
+    control_path.unlink(missing_ok=True)
     cmd = [
         str(cfg.cov_bin),
         '-merge=1',
-        f'-timeout={max(1, int(cfg.timeout_s))}',
+        f'-merge_control_file={control_path}',
+        f'-timeout={unit_timeout_s}',
         f'-artifact_prefix={profraws_dir.parent / "artifacts"}/',
         str(merge_output_dir),
         str(batch_input_dir),
     ]
-    cp = subprocess.run(
-        cmd,
-        capture_output=True,
-        check=False,
-        text=True,
-        encoding='utf-8',
-        errors='replace',
-        env=env,
-        cwd=str(cfg.cov_bin.parent),
-    )
+    # The merge writes to its control file before and after every input, so a merge that has
+    # not written to it for longer than libFuzzer needs to notice a timeout (twice the unit
+    # timeout) is hung. That happens when its timeout handler itself hangs, e.g., when the alarm
+    # interrupts the target inside a lock the handler needs, such as malloc's. A deadline on
+    # the whole batch would let such a hang eat the entire budget of the batch before it is noticed.
+    idle_limit_s = 2 * unit_timeout_s + INPROCESS_BATCH_SLACK_S
+    stdout_path = cfg.work_dir / 'merge_stdout.log'
+    stderr_path = cfg.work_dir / 'merge_stderr.log'
+    # The merge runs every input in a child process, so the kill must reach the whole group.
+    with stdout_path.open('wb') as out, stderr_path.open('wb') as err:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=out,
+            stderr=err,
+            env=env,
+            cwd=str(cfg.cov_bin.parent),
+            start_new_session=True,
+        )
+        control_size, progressed = -1, time.monotonic()
+        hung = False
+        while proc.poll() is None:
+            size = control_path.stat().st_size if control_path.is_file() else 0
+            if size != control_size:
+                control_size, progressed = size, time.monotonic()
+            elif time.monotonic() - progressed > idle_limit_s:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+                hung = True
+                break
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                proc.wait(timeout=INPROCESS_MERGE_POLL_S)
+    if hung:
+        LOG.warning('Coverage merge of %d inputs made no progress for %d seconds; replaying them one by one',
+                    len(inputs), idle_limit_s)
+        # Profiles written before the hang cover a prefix of the batch that is replayed anyway.
+        for profraw in profraws_dir.glob('batch*.tmp'):
+            profraw.unlink()
+        return [_execute_one_input(cfg, input_path, index, profraws_dir) for index, input_path in enumerate(inputs)]
+    stdout = stdout_path.read_text(encoding='utf-8', errors='replace')
+    stderr = stderr_path.read_text(encoding='utf-8', errors='replace')
+
     profraws = sorted(glob.glob(str(profraws_dir / 'batch*.tmp')))
-    return _result_payload(
+    return [_result_payload(
         index=0,
         input_path=f'<batch:{len(inputs)}>',
-        returncode=int(cp.returncode),
+        returncode=proc.returncode,
         profraws=profraws,
-        stdout=cp.stdout or '',
-        stderr=cp.stderr or '',
-    )
+        stdout=stdout,
+        stderr=stderr,
+    )]
 
 
 def _write_coverage_outputs(cfg: WorkerConfig) -> None:

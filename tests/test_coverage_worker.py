@@ -654,6 +654,108 @@ TOTAL                                        31                 5    83.87%     
         self.assertEqual({'missing_profraw': 2}, diagnostics['status_counts'])
         merge_profiles.assert_not_called()
 
+    def test_hung_inprocess_merge_falls_back_to_replaying_inputs_one_by_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            inputs = []
+            for name in ('a', 'b'):
+                inputs.append(str(root / name))
+                Path(inputs[-1]).write_bytes(name.encode())
+            # Stand-in for a libFuzzer binary: the merge leaves a child behind that never exits,
+            # like an inner process stuck in its timeout handler, while a single input runs normally.
+            target = root / 'target'
+            target.write_text(
+                f'#!{sys.executable}\n'
+                'import os, subprocess, sys, time\n'
+                'if "-merge=1" in sys.argv:\n'
+                '    subprocess.Popen(["sh", "-c", "sleep 600"])\n'
+                '    time.sleep(600)\n'
+                'path = os.environ["LLVM_PROFILE_FILE"].replace("%p", str(os.getpid())).replace("%m", "0")\n'
+                'open(path, "w").close()\n',
+                encoding='utf-8',
+            )
+            target.chmod(target.stat().st_mode | 0o111)
+            profraws_dir = root / 'work' / 'worker_tmp'
+            profraws_dir.mkdir(parents=True)
+            (profraws_dir / 'batch000000.1.0.tmp').write_text('', encoding='utf-8')
+            cfg = coverage_worker.WorkerConfig(
+                cov_bin=target,
+                input_mode='in_process',
+                out_dir=root / 'out',
+                work_dir=root / 'work',
+                profdata=root / 'merged.profdata',
+                timeout_s=1.0,
+            )
+
+            with patch.object(coverage_worker, 'INPROCESS_BATCH_SLACK_S', 0):
+                results = coverage_worker._execute_inprocess_batch(cfg, inputs, profraws_dir)
+
+            profraws = sorted(path.name.split('.')[0] for path in profraws_dir.glob('*.tmp'))
+
+        self.assertEqual(inputs, [result['input'] for result in results])
+        self.assertEqual(['ok', 'ok'], [result['status'] for result in results])
+        self.assertEqual(['i00000000', 'i00000001'], profraws)
+
+    def _inprocess_batch_fixture(self, root: Path, merge_body: str) -> tuple[coverage_worker.WorkerConfig, list[str], Path]:
+        inputs = []
+        for name in ('a', 'b'):
+            inputs.append(str(root / name))
+            Path(inputs[-1]).write_bytes(name.encode())
+        target = root / 'target'
+        target.write_text(
+            f'#!{sys.executable}\n'
+            'import os, sys, time\n'
+            'path = os.environ["LLVM_PROFILE_FILE"].replace("%p", str(os.getpid())).replace("%m", "0")\n'
+            'if "-merge=1" in sys.argv:\n'
+            '    control = [a for a in sys.argv if a.startswith("-merge_control_file=")][0].split("=", 1)[1]\n'
+            f'{merge_body}'
+            'open(path, "w").close()\n',
+            encoding='utf-8',
+        )
+        target.chmod(target.stat().st_mode | 0o111)
+        profraws_dir = root / 'work' / 'worker_tmp'
+        profraws_dir.mkdir(parents=True)
+        cfg = coverage_worker.WorkerConfig(
+            cov_bin=target,
+            input_mode='in_process',
+            out_dir=root / 'out',
+            work_dir=root / 'work',
+            profdata=root / 'merged.profdata',
+            timeout_s=1.0,
+        )
+        return cfg, inputs, profraws_dir
+
+    def test_inprocess_merge_that_keeps_progressing_is_not_cut_off(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            # Takes longer than the idle limit overall, but writes its control file all along.
+            cfg, inputs, profraws_dir = self._inprocess_batch_fixture(
+                root,
+                '    for _ in range(6):\n'
+                '        open(control, "a").write("x")\n'
+                '        time.sleep(0.5)\n',
+            )
+
+            with patch.object(coverage_worker, 'INPROCESS_BATCH_SLACK_S', 0):
+                results = coverage_worker._execute_inprocess_batch(cfg, inputs, profraws_dir)
+
+        self.assertEqual(1, len(results))
+        self.assertEqual(f'<batch:{len(inputs)}>', results[0]['input'])
+
+    def test_inprocess_merge_that_stalls_after_progress_falls_back_to_one_by_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            cfg, inputs, profraws_dir = self._inprocess_batch_fixture(
+                root,
+                '    open(control, "a").write("x")\n'
+                '    time.sleep(600)\n',
+            )
+
+            with patch.object(coverage_worker, 'INPROCESS_BATCH_SLACK_S', 0):
+                results = coverage_worker._execute_inprocess_batch(cfg, inputs, profraws_dir)
+
+        self.assertEqual(inputs, [result['input'] for result in results])
+
     def test_worker_records_its_memory_peak(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             out_dir = Path(tmp_dir)
