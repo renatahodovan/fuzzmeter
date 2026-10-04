@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import threading
 import time
@@ -524,50 +525,57 @@ class ReplaySnapshotScheduler(SnapshotScheduler):
 
             self.start_ts = min(trial.start_ts for trial in active_trials)
             LOG.debug('Start replay snapshot loop with %s ticks', len(tick_schedule))
-            for ts in tick_schedule:
-                if self._stop:
-                    break
-                selected_trials = [trial for trial in active_trials if trial.start_ts <= ts <= trial.end_ts]
-                campaign_trials = [trial for trial in active_trials if trial.start_ts <= ts]
+            # The recorded trials are complete, so every tick sees the whole campaign; only the
+            # final snapshots of the trials render the exports.
+            pending = deque(
+                SnapshotData(
+                    tick_idx=self._allocate_tick_idx(db),
+                    end_ts=ts,
+                    render_heavy=final,
+                    trials=tuple(trials),
+                    campaign_trials=tuple(active_trials),
+                )
+                for ts, trials, final in tick_schedule
+            )
+            while pending and not self._stop:
+                items = _next_pass(pending)
                 with self._tick_lock:
-                    tick_idx = self._allocate_tick_idx(db)
-                    db_snapshot.insert_tick(db, run_id=self.run_id, idx=tick_idx, ts=ts)
+                    for item in items:
+                        db_snapshot.insert_tick(db, run_id=self.run_id, idx=item.tick_idx, ts=item.end_ts)
+                        self._scheduled_ticks += 1
                     db.commit()
-                    self._scheduled_ticks += 1
-                    self._update_scheduler_progress(ts=ts)
+                    self._update_scheduler_progress(ts=items[-1].end_ts)
                     try:
-                        self._process_tick(
-                            db=db,
-                            items=[SnapshotData(
-                                tick_idx=tick_idx,
-                                end_ts=ts,
-                                render_heavy=True,
-                                trials=tuple(selected_trials),
-                                campaign_trials=tuple(campaign_trials),
-                            )],
-                            replay_mode=True,
-                        )
+                        self._process_tick(db=db, items=items, replay_mode=True)
                     except Exception as exc:
-                        self._record_tick_error(db, tick_idx=tick_idx, exc=exc)
+                        for item in items:
+                            self._record_tick_error(db, tick_idx=item.tick_idx, exc=exc)
                         raise
         finally:
             db.close()
             self._progress.close()
 
-    def _build_tick_schedule(self, active_trials: Sequence[ReplayTrialInstance]) -> list[int]:
-        tick_ts: set[int] = set()
-        for trial in active_trials:
-            start_ts = trial.start_ts
-            end_ts = trial.end_ts
-            end_ts = max(end_ts, start_ts)
+    def _build_tick_schedule(
+        self,
+        active_trials: Sequence[ReplayTrialInstance],
+    ) -> list[tuple[int, list[ReplayTrialInstance], bool]]:
+        '''Return the times to snapshot, the trials due then, and whether those are final snapshots.
 
-            next_ts = start_ts + self.every_seconds
+        Like a live run, every trial is snapshotted on its own period from its own start
+        and once more at its end. The trials have all been recorded, so the ticks are not
+        ordered by time but by period, then time: the n-th snapshots of all trials, which
+        started at whatever time, come next to each other and are measured in one pass,
+        and the final snapshots of all trials come last.
+        '''
+        due: dict[tuple[float, int], list[ReplayTrialInstance]] = {}
+        for trial in active_trials:
+            end_ts = max(trial.end_ts, trial.start_ts)
             if self.every_seconds > 0:
-                while next_ts < end_ts:
-                    tick_ts.add(next_ts)
-                    next_ts += self.every_seconds
-            tick_ts.add(end_ts)
-        return sorted(tick_ts)
+                periodic = range(trial.start_ts + self.every_seconds, end_ts, self.every_seconds)
+                for period, ts in enumerate(periodic, 1):
+                    due.setdefault((period, ts), []).append(trial)
+            due.setdefault((math.inf, end_ts), []).append(trial)
+        return [(ts, trials, period == math.inf) for (period, ts), trials in sorted(due.items())]
 
 
 def _next_pass(pending: deque[SnapshotData]) -> list[SnapshotData]:

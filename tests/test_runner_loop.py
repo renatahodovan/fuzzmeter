@@ -767,5 +767,60 @@ class RunnerLoopTest(unittest.TestCase):
             self.assertTrue((trial.layout.snapshots_dir / 'snap_000003' / 'corpus' / 'id:000002').is_file())
 
 
+    def test_replay_scheduler_measures_the_same_period_of_every_trial_together(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            trials = []
+            # The second trial starts after the first one ended, like one of a later wave.
+            for rep_idx, start_ts in enumerate((100, 300)):
+                trial = _create_trial_instance(
+                    root=root, db_path=db_path, start_ts=start_ts, end_ts=start_ts + 120, rep_idx=rep_idx,
+                )
+                (trial.layout.trial_dir / 'replay_timeline.json').write_text(
+                    f'{{"start_ts":{start_ts},"end_ts":{start_ts + 120},"file_times_ns":{{}}}}',
+                    encoding='utf-8',
+                )
+                trials.append(trial)
+
+            scheduler = ReplaySnapshotScheduler(
+                db_path=db_path,
+                run_dir=root,
+                run_id='run',
+                campaign_seconds=120,
+                every_seconds=50,
+                docker_runtime=None,
+                jobs=2,
+            )
+            for trial in trials:
+                scheduler.register(trial)
+            passes: list[list[tuple[int, bool]]] = []
+            process_tick = scheduler._process_tick
+
+            def _record_pass(**kwargs):
+                passes.append([(item.end_ts, item.render_heavy) for item in kwargs['items']])
+                process_tick(**kwargs)
+
+            with patch.object(scheduler, '_process_tick', side_effect=_record_pass), \
+                 patch('fuzzmeter.snapshot.collector._read_stats', return_value={}), \
+                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage'), \
+                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_crashes'):
+                scheduler.run_loop()
+
+            db = DB.open(db_path)
+            try:
+                snapshot_times = [
+                    [row['ts'] for row in db_snapshot.list_trial_snapshots(db, trial_row_id=trial.db_id)]
+                    for trial in trials
+                ]
+            finally:
+                db.close()
+
+        self.assertEqual([[150, 200, 220], [350, 400, 420]], snapshot_times)
+        self.assertEqual(
+            [[(150, False), (350, False)], [(200, False), (400, False)], [(220, True), (420, True)]],
+            passes,
+        )
+
 if __name__ == '__main__':
     unittest.main()
