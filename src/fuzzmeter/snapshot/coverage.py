@@ -146,9 +146,13 @@ def process_snapshot_coverage(
     if progress is not None:
         progress.idle_coverage()
 
+    # The reports only read the latest campaign coverage of a case, so it is merged when the
+    # tick exports, which the final tick always does, and then for every case of the campaign.
+    if not write_export:
+        return
     campaigns: dict[tuple[str, str, str], CampaignCase] = {}
-    for snapshot in snapshots:
-        case = snapshot.trial.config.case
+    for trial in campaign_trials:
+        case = trial.config.case
         campaigns[(case.fuzzer.id, case.fuzz_target.benchmark.name, case.fuzz_target.fuzz_target)] = case
 
     for (fuzzer, benchmark, fuzz_target), case in sorted(campaigns.items()):

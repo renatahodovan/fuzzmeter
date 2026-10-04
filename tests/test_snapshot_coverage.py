@@ -132,6 +132,35 @@ class SnapshotCoverageTest(unittest.TestCase):
         self.assertEqual(12, execute_batches.call_args.kwargs['jobs'])
         self.assertEqual(1, run_merges.call_args.kwargs['jobs'])
 
+    def test_campaign_coverage_is_merged_only_on_exporting_ticks_for_every_case(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            trial = _trial_instance(root)
+            state_dir = trial.layout.snapshots_dir / '.state' / 'coverage'
+            state_dir.mkdir(parents=True)
+            (state_dir / 'merged.profdata').write_bytes(b'x' * 128)
+            merges = []
+            for write_export in (False, True):
+                with patch('fuzzmeter.snapshot.coverage.merge_coverage_outputs', return_value={}) as merge, \
+                     patch('fuzzmeter.snapshot.coverage.db_snapshot'), \
+                     patch('fuzzmeter.snapshot.coverage.load_measurement_provenance', return_value={}):
+                    # No trial of the case has a new snapshot in this tick.
+                    process_snapshot_coverage(
+                        db=Mock(),
+                        run_dir=root / 'run',
+                        run_id='run',
+                        tick_idx=1,
+                        ts=10,
+                        jobs=1,
+                        snapshots=[],
+                        campaign_trials=[trial],
+                        docker_runtime=Mock(),
+                        write_export=write_export,
+                    )
+                merges.append([call.kwargs['profile_inputs'] for call in merge.call_args_list])
+
+        self.assertEqual([[], [[state_dir / 'merged.profdata']]], merges)
+
     def test_trial_coverage_sets_path_is_stored_without_html_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             run_dir = Path(tmp_dir)

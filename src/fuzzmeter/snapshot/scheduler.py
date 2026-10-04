@@ -372,7 +372,7 @@ class SnapshotScheduler:
             jobs=jobs,
         )
 
-        if coverage_snapshots:
+        if coverage_snapshots or write_export:
             cur_time = time.time()
             process_snapshot_coverage(
                 db=db,

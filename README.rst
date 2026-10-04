@@ -230,10 +230,11 @@ The most important campaign fields are:
        mapping, so they never run wider than this budget. Replay runs measure
        with the whole ``run.parallel_jobs`` but merge within this budget too.
    * - ``run.snapshot.export_every_ticks``
-     - Render the campaign HTML coverage report and write the coverage sets
-       behind relative and unique coverage only on every Nth snapshot tick.
-       ``0`` does it only on the final tick. In between, the previous ones
-       are kept.
+     - Merge the campaign coverage of each fuzzer-target pair (the union of its
+       repetitions), render its HTML coverage report and write the coverage
+       sets behind relative and unique coverage only on every Nth snapshot
+       tick. ``0`` does it only on the final tick. In between, the previous
+       ones are kept; per-trial coverage is measured on every tick.
    * - ``run.memory`` and ``run.memory_swap``
      - Optional Docker memory limits.
 
