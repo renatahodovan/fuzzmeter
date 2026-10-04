@@ -14,6 +14,7 @@ import json
 import logging
 import time
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -34,18 +35,16 @@ def collect_snapshots(
     db_path: Path,
     run_id: str,
     docker_runtime: DockerRuntime,
-    tick_idx: int,
-    end_ts: int,
-    active_trials: list[TrialInstance],
+    due: Sequence[tuple[TrialInstance, int, int]],
     replay_mode: bool,
     jobs: int,
 ) -> tuple[list[TrialCoverageSnapshot], list[TrialCrashSnapshot]]:
-    '''Collect snapshot work for all active trials at one tick.'''
-    LOG.debug('\tCollect snapshot data for tick %s', tick_idx)
-    if not active_trials:
+    '''Collect snapshot work for every due (trial, tick index, snapshot time) at once.'''
+    LOG.debug('\tCollect snapshot data for ticks %s', sorted({tick_idx for _, tick_idx, _ in due}))
+    if not due:
         return [], []
 
-    trial_jobs = min(len(active_trials), jobs)
+    trial_jobs = min(len(due), jobs)
     start_time = time.time()
 
     # Detect all trial inputs before assigning the shared preprocess budget.
@@ -59,7 +58,7 @@ def collect_snapshots(
                 trial=trial,
                 replay_mode=replay_mode,
             )
-            for trial in active_trials
+            for trial, tick_idx, end_ts in due
         ]
         collected = [future.result() for future in collection_futures]
 
@@ -108,7 +107,8 @@ def collect_snapshots(
                 detected_by_kind=detected_by_kind,
                 processed_by_kind=processed_by_kind,
             )
-            for trial, snapshot_dir, previous_snapshot, detected_by_kind, processed_by_kind in ready
+            for (trial, snapshot_dir, previous_snapshot, detected_by_kind, processed_by_kind), (_, tick_idx, end_ts)
+            in zip(ready, due, strict=True)
         ]
         finalized = [future.result() for future in finalize_futures]
 

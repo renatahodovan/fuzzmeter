@@ -32,7 +32,12 @@ from fuzzmeter.run.runner import (
     run_experiment,
 )
 from fuzzmeter.snapshot.collector import collect_snapshots
-from fuzzmeter.snapshot.scheduler import ReplaySnapshotScheduler, SnapshotProcessingError, SnapshotScheduler
+from fuzzmeter.snapshot.scheduler import (
+    ReplaySnapshotScheduler,
+    SnapshotData,
+    SnapshotProcessingError,
+    SnapshotScheduler,
+)
 from fuzzmeter.snapshot.trial_snapshot import TrialCoverageSnapshot, TrialCrashSnapshot
 from fuzzmeter.trial.models import ReplayTrialInstance, TrialConfig, TrialInstance, TrialLayout
 from fuzzmeter.trial.runner import run_one_trial
@@ -515,18 +520,21 @@ class RunnerLoopTest(unittest.TestCase):
                      patch('fuzzmeter.snapshot.scheduler.process_snapshot_crashes') as process_crashes:
                     scheduler._process_tick(
                         db=db,
-                        tick_idx=1,
-                        end_ts=130,
-                        selected_trials=(trial,),
-                        campaign_trials=(trial,),
-                     render_heavy=True,
+                        items=[SnapshotData(
+                            tick_idx=1,
+                            end_ts=130,
+                            render_heavy=True,
+                            trials=(trial,),
+                            campaign_trials=(trial,),
+                        )],
+                        replay_mode=False,
                     )
                 tick = db_snapshot.list_ticks(db, run_id='run')[0]
             finally:
                 db.close()
 
             collect.assert_called_once()
-            self.assertEqual([trial], collect.call_args.kwargs['active_trials'])
+            self.assertEqual([(trial, 1, 130)], collect.call_args.kwargs['due'])
             self.assertEqual(False, collect.call_args.kwargs['replay_mode'])
             process_coverage.assert_called_once()
             self.assertEqual([coverage_snapshot], process_coverage.call_args.kwargs['snapshots'])
@@ -564,9 +572,7 @@ class RunnerLoopTest(unittest.TestCase):
                 db_path=Path('/tmp/unused.db'),
                 run_id='run',
                 docker_runtime=None,
-                tick_idx=1,
-                end_ts=200,
-                active_trials=trials,
+                due=[(trial, 1, 200) for trial in trials],
                 replay_mode=False,
                 jobs=2,
             )
@@ -580,9 +586,7 @@ class RunnerLoopTest(unittest.TestCase):
             db_path=Path('/tmp/unused.db'),
             run_id='run',
             docker_runtime=None,
-            tick_idx=1,
-            end_ts=200,
-            active_trials=[],
+            due=[],
             replay_mode=True,
             jobs=2,
         )
@@ -684,6 +688,38 @@ class RunnerLoopTest(unittest.TestCase):
 
         self.assertEqual('aborted', tick['status'])
         self.assertIn('container removed', tick['error'])
+
+    def test_tick_worker_measures_queued_ticks_together_but_a_trial_once_per_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            first = _bare_trial_instance(db_id=1, root=root, start_ts=100, rep_idx=0)
+            second = _bare_trial_instance(db_id=2, root=root, start_ts=110, rep_idx=1)
+            scheduler = SnapshotScheduler(
+                db_path=root / 'state.db',
+                run_dir=root,
+                run_id='run',
+                campaign_seconds=300,
+                every_seconds=60,
+                docker_runtime=None,
+            )
+            for tick_idx, ts, trial in ((1, 160, first), (2, 170, second), (3, 220, first), (4, 230, second)):
+                scheduler._schedule_tick(
+                    tick_idx=tick_idx,
+                    ts=ts,
+                    render_heavy=False,
+                    trials=(trial,),
+                    campaign_trials=(first, second),
+                )
+            scheduler._tick_queue.put(None)
+            passes: list[list[tuple[int, int]]] = []
+
+            def _capture_pass(**kwargs):
+                passes.append([(item.tick_idx, item.end_ts) for item in kwargs['items']])
+
+            with patch.object(scheduler, '_process_tick', side_effect=_capture_pass):
+                scheduler._tick_worker_loop()
+
+        self.assertEqual([[(1, 160), (2, 170)], [(3, 220), (4, 230)]], passes)
 
     def test_replay_scheduler_creates_periodic_and_last_ticks_from_replay_time(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

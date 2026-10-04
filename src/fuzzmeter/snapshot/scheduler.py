@@ -14,6 +14,7 @@ import queue
 import threading
 import time
 
+from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -221,7 +222,7 @@ class SnapshotScheduler:
             with self._fatal_lock:
                 fatal_error = self._fatal_error
             if fatal_error is not None:
-                self._abort_pending_ticks(db, cause=fatal_error)
+                self._abort_pending_ticks(db, pending=deque(), cause=fatal_error)
             db.close()
             self._progress.close()
 
@@ -346,21 +347,18 @@ class SnapshotScheduler:
             len(trials),
         )
 
-    def _process_tick(
-        self,
-        *,
-        db: DB,
-        tick_idx: int,
-        end_ts: int,
-        selected_trials: Sequence[TrialInstance],
-        campaign_trials: Sequence[TrialInstance],
-        replay_mode: bool = False,
-        render_heavy: bool = False,
-    ) -> None:
-        active_trials = list(selected_trials)
+    def _process_tick(self, *, db: DB, items: Sequence[SnapshotData], replay_mode: bool) -> None:
+        '''Measure the trial snapshots of the given ticks in one pass.
+
+        Every trial snapshot keeps its own tick and time; only the work is shared, so the
+        campaign coverage of a case is merged once per pass rather than once per tick.
+        '''
+        last = items[-1]
         jobs = self._tick_jobs()
+        render_heavy = any(item.render_heavy for item in items)
         write_export = render_heavy or (
-            self.coverage_export_every > 0 and tick_idx % self.coverage_export_every == 0
+            self.coverage_export_every > 0
+            and any(item.tick_idx % self.coverage_export_every == 0 for item in items)
         )
         self._update_run_progress(now_ts=int(time.time()))
 
@@ -368,9 +366,7 @@ class SnapshotScheduler:
             db_path=self.db_path,
             run_id=self.run_id,
             docker_runtime=self.docker_runtime,
-            tick_idx=tick_idx,
-            end_ts=end_ts,
-            active_trials=active_trials,
+            due=[(trial, item.tick_idx, item.end_ts) for item in items for trial in item.trials],
             replay_mode=replay_mode,
             jobs=jobs,
         )
@@ -381,35 +377,37 @@ class SnapshotScheduler:
                 db=db,
                 run_dir=self.run_dir,
                 run_id=self.run_id,
-                tick_idx=tick_idx,
-                ts=end_ts,
+                tick_idx=last.tick_idx,
+                ts=max(item.end_ts for item in items),
                 jobs=jobs,
                 snapshots=coverage_snapshots,
-                campaign_trials=campaign_trials,
+                # Trials only join the campaign, so the latest tick knows all of them.
+                campaign_trials=last.campaign_trials,
                 docker_runtime=self.docker_runtime,
                 write_export=write_export,
                 progress=self._progress,
             )
             db.commit()
-            LOG.debug('Coverage processing of %s tick finished in %.1f seconds', tick_idx, time.time() - cur_time)
+            LOG.debug('Coverage processing of %s tick finished in %.1f seconds', last.tick_idx, time.time() - cur_time)
 
         if crash_snapshots:
             cur_time = time.time()
             process_snapshot_crashes(
                 db_path=self.db_path,
                 run_id=self.run_id,
-                tick_idx=tick_idx,
+                tick_idx=last.tick_idx,
                 jobs=jobs,
                 snapshots=crash_snapshots,
                 docker_runtime=self.docker_runtime,
                 progress=self._progress,
             )
-            LOG.debug('Crash processing of %s tick finished in %.1f seconds', tick_idx, time.time() - cur_time)
+            LOG.debug('Crash processing of %s tick finished in %.1f seconds', last.tick_idx, time.time() - cur_time)
 
-        db_snapshot.mark_tick_completed(db, run_id=self.run_id, idx=tick_idx)
+        for item in items:
+            db_snapshot.mark_tick_completed(db, run_id=self.run_id, idx=item.tick_idx)
         db.commit()
-        self._processed_ticks += 1
-        self._update_scheduler_progress(ts=end_ts)
+        self._processed_ticks += len(items)
+        self._update_scheduler_progress(ts=last.end_ts)
 
     def _allocate_tick_idx(self, db: DB) -> int:
         with self._tick_seq_lock:
@@ -421,54 +419,65 @@ class SnapshotScheduler:
 
     def _tick_worker_loop(self) -> None:
         db = DB.open(self.db_path)
+        pending: deque[SnapshotData] = deque()
+        stopping = False
         try:
-            while True:
-                snapshot_item = self._tick_queue.get()
-                if snapshot_item is None:
-                    break
+            while pending or not stopping:
+                if not pending:
+                    snapshot_item = self._tick_queue.get()
+                    if snapshot_item is None:
+                        break
+                    pending.append(snapshot_item)
+                # Ticks that came due while the previous pass ran are measured together.
+                while not stopping:
+                    try:
+                        snapshot_item = self._tick_queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    if snapshot_item is None:
+                        stopping = True
+                    else:
+                        pending.append(snapshot_item)
+                items = _next_pass(pending)
+                tick_ids = [item.tick_idx for item in items]
                 try:
                     with self._tick_lock:
                         LOG.debug(
-                            'Starting snapshot processing for tick %s after %s seconds',
-                            snapshot_item.tick_idx,
-                            max(0, snapshot_item.end_ts - self.start_ts),
+                            'Starting snapshot processing for ticks %s after %s seconds',
+                            tick_ids,
+                            max(0, items[0].end_ts - self.start_ts),
                         )
-                        self._process_tick(
-                            db=db,
-                            tick_idx=snapshot_item.tick_idx,
-                            end_ts=snapshot_item.end_ts,
-                            selected_trials=snapshot_item.trials,
-                            campaign_trials=snapshot_item.campaign_trials,
-                            replay_mode=False,
-                            render_heavy=snapshot_item.render_heavy,
-                        )
-                        LOG.debug('Finished snapshot processing for tick %s', snapshot_item.tick_idx)
+                        self._process_tick(db=db, items=items, replay_mode=False)
+                        LOG.debug('Finished snapshot processing for ticks %s', tick_ids)
                 except Exception as exc:
-                    self._record_tick_error(db, tick_idx=snapshot_item.tick_idx, exc=exc)
-                    LOG.exception('Error during snapshot tick %s', snapshot_item.tick_idx)
+                    for tick_idx in tick_ids:
+                        self._record_tick_error(db, tick_idx=tick_idx, exc=exc)
+                    LOG.exception('Error during snapshot ticks %s', tick_ids)
                     if not self._shutting_down:
                         self._set_fatal_error(exc)
-                        self._abort_pending_ticks(db, cause=exc)
+                        self._abort_pending_ticks(db, pending=pending, cause=exc)
                         break
         finally:
             db.close()
 
-    def _abort_pending_ticks(self, db: DB, *, cause: BaseException) -> None:
-        '''Mark queued ticks that cannot run after a fatal measurement error.'''
+    def _abort_pending_ticks(self, db: DB, *, pending: deque[SnapshotData], cause: BaseException) -> None:
+        '''Mark the ticks that cannot run after a fatal measurement error.'''
         while True:
             try:
-                pending = self._tick_queue.get_nowait()
+                queued = self._tick_queue.get_nowait()
             except queue.Empty:
-                return
-            if pending is None:
-                return
+                break
+            if queued is None:
+                break
+            pending.append(queued)
+        for item in pending:
             db_snapshot.mark_tick_aborted(
                 db,
                 run_id=self.run_id,
-                idx=pending.tick_idx,
+                idx=item.tick_idx,
                 error=f'Not processed after {type(cause).__name__}: {cause}',
             )
-            db.commit()
+        db.commit()
 
     def _schedule_tick(
         self,
@@ -529,12 +538,14 @@ class ReplaySnapshotScheduler(SnapshotScheduler):
                     try:
                         self._process_tick(
                             db=db,
-                            tick_idx=tick_idx,
-                            end_ts=ts,
-                            selected_trials=selected_trials,
-                            campaign_trials=campaign_trials,
+                            items=[SnapshotData(
+                                tick_idx=tick_idx,
+                                end_ts=ts,
+                                render_heavy=True,
+                                trials=tuple(selected_trials),
+                                campaign_trials=tuple(campaign_trials),
+                            )],
                             replay_mode=True,
-                            render_heavy=True,
                         )
                     except Exception as exc:
                         self._record_tick_error(db, tick_idx=tick_idx, exc=exc)
@@ -557,3 +568,20 @@ class ReplaySnapshotScheduler(SnapshotScheduler):
                     next_ts += self.every_seconds
             tick_ts.add(end_ts)
         return sorted(tick_ts)
+
+
+def _next_pass(pending: deque[SnapshotData]) -> list[SnapshotData]:
+    '''Take ticks from the front of the queue while they snapshot different trials.
+
+    A trial's snapshots build on each other, so a trial that is due again waits for the
+    next pass; taking the ticks in order keeps every trial's snapshots in order.
+    '''
+    items = [pending.popleft()]
+    trial_keys = {trial.config.trial_key for trial in items[0].trials}
+    while pending:
+        keys = {trial.config.trial_key for trial in pending[0].trials}
+        if not keys.isdisjoint(trial_keys):
+            break
+        items.append(pending.popleft())
+        trial_keys |= keys
+    return items

@@ -275,9 +275,7 @@ class SnapshotCollectorTest(unittest.TestCase):
                     db_path=db_path,
                     run_id='run-1',
                     docker_runtime=None,
-                    tick_idx=2,
-                    end_ts=100,
-                    active_trials=[trial],
+                    due=[(trial, 2, 100)],
                     replay_mode=False,
                     jobs=1,
                 )
@@ -331,9 +329,7 @@ class SnapshotCollectorTest(unittest.TestCase):
                     db_path=db_path,
                     run_id='run-1',
                     docker_runtime=None,
-                    tick_idx=1,
-                    end_ts=100,
-                    active_trials=[trial],
+                    due=[(trial, 1, 100)],
                     replay_mode=False,
                     jobs=1,
                 )
@@ -448,7 +444,7 @@ class SnapshotCollectorTest(unittest.TestCase):
             processed_event = threading.Event()
 
             def _capture_tick(**kwargs):
-                processed.append((int(kwargs['tick_idx']), kwargs.get('selected_trials')))
+                processed.extend((item.tick_idx, item.trials) for item in kwargs['items'])
                 processed_event.set()
 
             with patch.object(scheduler, '_process_tick', side_effect=_capture_tick), \
@@ -491,7 +487,7 @@ class SnapshotCollectorTest(unittest.TestCase):
             processed_event = threading.Event()
 
             def _capture_tick(**kwargs):
-                processed.append(int(kwargs['tick_idx']))
+                processed.extend(item.tick_idx for item in kwargs['items'])
                 if len(processed) >= 2:
                     processed_event.set()
 
