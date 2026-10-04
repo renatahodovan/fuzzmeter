@@ -89,8 +89,42 @@ class ReplayTrialRunnerTest(unittest.TestCase):
             self.assertTrue(prepared.layout.fuzz_dir.is_symlink())
             self.assertEqual(prepared.layout.fuzz_dir.resolve(), replay_dir.resolve())
             self.assertEqual(prepared.start_ts, replay_start_ns // 1_000_000_000)
-            self.assertEqual(prepared.end_ts, max(replay_start_ns, (queue_root / 'id:000002').stat().st_mtime_ns) // 1_000_000_000)
+            self.assertEqual(prepared.end_ts, prepared.start_ts + 7_200)
             self.assertTrue((prepared.layout.corpus_dir / 'id:000001').is_file())
+
+    def test_trial_is_replayed_for_its_configured_time_at_least(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            db = DB.open(db_path)
+            ensure_schema(db)
+            db.exec('INSERT INTO runs(run_id, created_ts, config_src) VALUES(?,?,?)', ('run-1', 1, 'config'))
+            db.close()
+
+            replay_dir = root / 'source'
+            queue_root = replay_dir / 'default' / 'queue'
+            queue_root.mkdir(parents=True)
+            # AFL++ links the seeds into its queue, so they keep their pre-trial times.
+            (queue_root / 'id:000000').write_text('seed', encoding='utf-8')
+            os.utime(queue_root / 'id:000000', ns=(1_000_000_000_000, 1_000_000_000_000))
+            end_times = []
+            for rep_idx, late_output_s in enumerate((None, 1_100 + 9_000)):
+                if late_output_s is not None:
+                    late_output = queue_root / 'id:000001'
+                    late_output.write_text('late', encoding='utf-8')
+                    os.utime(late_output, ns=(late_output_s * 1_000_000_000,) * 2)
+                os.utime(replay_dir, ns=(1_100_000_000_000, 1_100_000_000_000))
+                prepared = prepare_replay_trial(
+                    db_path=db_path,
+                    docker_runtime=_DockerRuntimeStub(fuzzer_dirs={'aflplusplus': root / 'aflplusplus'}),
+                    run_dir=root / f'out-{rep_idx}',
+                    run_id='run-1',
+                    cfg=_trial_config(root, replay_dir=replay_dir),
+                )
+                end_times.append(prepared.end_ts - prepared.start_ts)
+
+            # Outputs recorded beyond the configured time stretch the replay.
+            self.assertEqual([7_200, 9_000], end_times)
 
     def test_prepare_writes_general_replay_timeline(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

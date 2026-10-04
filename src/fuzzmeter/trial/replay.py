@@ -58,7 +58,9 @@ def prepare_replay_trial(
             file_times_ns[str(rel_path).replace('\\', '/')] = max(path.stat().st_mtime_ns, replay_start_ns)
 
     start_ts = replay_start_ns // 1_000_000_000
-    end_ts = max(file_times_ns.values(), default=replay_start_ns) // 1_000_000_000
+    # The trial ran for the configured time even if it saved nothing towards its end, or
+    # nothing but its seeds; outputs recorded beyond that time are replayed as well.
+    end_ts = max(max(file_times_ns.values(), default=0) // 1_000_000_000, start_ts + cfg.trial_timeout)
     (layout.trial_dir / 'replay_timeline.json').write_text(
         json.dumps(
             {
