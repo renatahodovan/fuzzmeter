@@ -39,7 +39,10 @@ def run_fuzzer(input_corpus, output_corpus, target_binary, extra_flags=None):
     if not _has_timeout_flag(extra_flags):
         target_timeout_s = utils.get_fuzz_target_timeout_s(default=1.0)
         if target_timeout_s is not None:
-            extra_flags.append(f'-timeout={max(1, math.ceil(target_timeout_s))}')
+            # In front of the runtime args: libFuzzer stops reading flags at an
+            # -ignore_remaining_args=1 among them, which custom mutators use to
+            # take options of their own.
+            extra_flags.insert(0, f'-timeout={max(1, math.ceil(target_timeout_s))}')
 
     # Enable symbolization if needed.
     # Note: if the flags are like `symbolize=0:..:symbolize=1` then
