@@ -259,6 +259,22 @@
   </div>
 </div>
 
+<div id="chartModal" class="modal hidden" aria-hidden="true">
+  <div class="modal-dialog chart-dialog" role="dialog" aria-modal="true" aria-labelledby="chartModalTitle">
+    <div class="modal-head">
+      <div>
+        <div id="chartModalTitle" class="modal-title"></div>
+        <div id="chartModalSubtitle" class="muted small"></div>
+      </div>
+      <button id="chartModalClose" class="btn" type="button">Close</button>
+    </div>
+    <div class="canvas-shell chart-modal-shell">
+      <canvas id="chartModalCanvas"></canvas>
+      <div id="chartModalLegend" class="chart-legend"></div>
+    </div>
+  </div>
+</div>
+
 <div id="bugModal" class="modal hidden" aria-hidden="true">
   <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="bugModalTitle">
     <div class="modal-head">

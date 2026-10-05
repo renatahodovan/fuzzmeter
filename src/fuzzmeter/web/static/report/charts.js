@@ -13,6 +13,7 @@
 
 import {
   aLink,
+  byId,
   el,
   fmt,
   fmtInt,
@@ -1160,11 +1161,40 @@ export function installElementExportMenu(triggerButton, element, fileName) {
 /**
  * Create a standard canvas chart card.
  */
+/**
+ * Open a line chart large over the page, with its legend and hover values.
+ */
+function openChartModal(spec, title, subtitle) {
+  const modal = byId('chartModal');
+  const canvas = byId('chartModalCanvas');
+  if (!modal || !canvas) return;
+  if (!modal.dataset.bound) {
+    const close = () => modal.classList.add('hidden');
+    byId('chartModalClose')?.addEventListener('click', close);
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) close();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') close();
+    });
+    modal.dataset.bound = '1';
+  }
+  byId('chartModalTitle').textContent = title;
+  byId('chartModalSubtitle').textContent = subtitle;
+  // The canvas takes its size from the layout, so the modal is shown before drawing.
+  modal.classList.remove('hidden');
+  renderCanvasChart(canvas, spec);
+  renderLegend(byId('chartModalLegend'), spec.legendSeries || spec.series || []);
+}
+
 export function makeCanvasCard({ title, subtitle = '', withLegend = false, exportName = 'chart' }) {
   const card = fromTemplate('tplCanvasCard');
   const titleEl = part(card, 'title');
   const subtitleEl = part(card, 'subtitle');
   const canvas = part(card, 'canvas');
+  canvas.addEventListener('click', () => {
+    if (canvas._chartSpec?.kind === 'line') openChartModal(canvas._chartSpec, titleEl.textContent, subtitleEl.textContent);
+  });
   const exportHandle = { payload: null, surface: null };
   const legend = part(card, 'legend');
   titleEl.textContent = title;
@@ -1318,6 +1348,7 @@ export function renderChartCard(card, spec = {}) {
   if (card.canvas) {
     card.canvas._chartCard = card;
     card.canvas._chartSpec = spec;
+    card.canvas.classList.toggle('zoomable', spec.kind === 'line');
   }
   if (spec.title !== undefined) card.setTitle?.(spec.title);
   if (spec.subtitle !== undefined) card.setSubtitle?.(spec.subtitle);

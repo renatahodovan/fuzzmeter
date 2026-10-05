@@ -1062,6 +1062,10 @@ details summary{ cursor:pointer; color:var(--muted); }
   border-bottom:1px solid var(--border);
 }
 .modal-title{ font-weight:700; }
+.chart-dialog{ width:min(1800px, 100%); max-height:none; }
+.chart-modal-shell{ margin:16px; }
+#chartModalCanvas{ height:min(72vh, 900px); }
+canvas.zoomable{ cursor:zoom-in; }
 .modal-tabs{
   display:flex;
   gap:6px;
