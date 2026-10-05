@@ -70,7 +70,9 @@ def measure_seed_baselines(
     seed_input_sets: list[InputSet] = []
     for case in campaign_config.cases:
         seed_root = run_dir / 'seed_corpora' / case.seed_dir_name / 'corpus'
-        if not seed_root.exists() or not any(seed_root.iterdir()):
+        # Without a measured baseline, the coverage of the trials of a fuzzer that does not
+        # run the seeds does not start from theirs.
+        if not case.fuzzer.runs_seeds or not seed_root.exists() or not any(seed_root.iterdir()):
             continue
         base_root = seed_coverage_root(run_dir, case)
         snapshot_dir = base_root / '_snapshot'

@@ -33,6 +33,8 @@ class Fuzzer:
     allowed_fuzz_targets: tuple[str, ...] | None = None
     source_dependencies: list[Fuzzer] = field(default_factory=list)
     local_repo_env: str | None = None
+    # Whether the fuzzer runs the seed corpus, so the coverage of its trials includes the seeds'.
+    runs_seeds: bool = True
 
     build_config: dict[str, Any] = field(default_factory=dict)
     run_config: dict[str, Any] = field(default_factory=dict)

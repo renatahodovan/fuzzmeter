@@ -235,7 +235,13 @@ def _load_fuzzer_from_config(
     if not isinstance(build_config, dict) or not isinstance(run_config, dict):
         raise ValueError('Fuzzer build and runtime configuration must be mappings.')
 
+    runs_seeds = data.get('runs_seeds')
+    if runs_seeds is not None and not isinstance(runs_seeds, bool):
+        raise ValueError('runs_seeds must be true or false.')
+
     parent = _load_fuzzer_from_config(parent_name, fuzzer_entries, fuzzer_dirs) if parent_name else None
+    if runs_seeds is None:
+        runs_seeds = parent.runs_seeds if parent else True
     fuzzer = Fuzzer(
         id=fuzzer_name,
         name=fuzzer_name,
@@ -245,6 +251,7 @@ def _load_fuzzer_from_config(
         build_config=build_config,
         run_config=run_config,
         local_repo_env=str(data.get('local_repo_env') or '').strip() or None,
+        runs_seeds=runs_seeds,
     )
     fuzzer.source_dependencies = [
         _load_fuzzer_from_config(name, fuzzer_entries, fuzzer_dirs)
@@ -311,6 +318,7 @@ def _load_fuzzers(
                 allowed_fuzz_targets=_effective_allowed(allowed or [], base_fuzzer.allowed_fuzz_targets),
                 build_config=build_override,
                 run_config=run_override,
+                runs_seeds=base_fuzzer.runs_seeds,
             )
             replay_trials = _replay_trials(fuzzer_data)
         else:

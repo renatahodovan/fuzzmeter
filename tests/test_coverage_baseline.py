@@ -27,11 +27,12 @@ from tests.support.trials import make_campaign_case
 class CoverageBaselineTest(unittest.TestCase):
     '''Verify seed baseline coverage planning and persistence behavior.'''
 
-    def test_measure_seed_baselines_skips_missing_and_empty_seed_roots(self) -> None:
+    def test_measure_seed_baselines_skips_missing_and_empty_seed_roots_and_seedless_fuzzers(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             run_dir = Path(tmp_dir)
-            _seed_root(run_dir, 'full', 'bench', 'target').mkdir(parents=True)
-            (_seed_root(run_dir, 'full', 'bench', 'target') / 'seed.txt').write_text('seed\n', encoding='utf-8')
+            for fuzzer in ('full', 'seedless'):
+                _seed_root(run_dir, fuzzer, 'bench', 'target').mkdir(parents=True)
+                (_seed_root(run_dir, fuzzer, 'bench', 'target') / 'seed.txt').write_text('seed\n', encoding='utf-8')
             _seed_root(run_dir, 'empty', 'bench', 'target').mkdir(parents=True)
 
             loader = Mock()
@@ -43,6 +44,7 @@ class CoverageBaselineTest(unittest.TestCase):
                     _case(fuzzer_id='missing', timeout_s=1.0),
                     _case(fuzzer_id='empty', timeout_s=2.0),
                     _case(fuzzer_id='full', timeout_s=3.5),
+                    _case(fuzzer_id='seedless', timeout_s=3.5, runs_seeds=False),
                 ],
             )
             with patch('fuzzmeter.artifacts.seeds.FuzzerLoader', return_value=loader), \
@@ -123,9 +125,9 @@ class CoverageBaselineTest(unittest.TestCase):
         self.assertEqual(11, row['cov_lines_total'])
 
 
-def _case(*, fuzzer_id: str, timeout_s: float) -> CampaignCase:
+def _case(*, fuzzer_id: str, timeout_s: float, runs_seeds: bool = True) -> CampaignCase:
     return CampaignCase(
-        fuzzer=Fuzzer(id=fuzzer_id, name='plain', src_dir=Path('/fuzzers/plain')),
+        fuzzer=Fuzzer(id=fuzzer_id, name='plain', src_dir=Path('/fuzzers/plain'), runs_seeds=runs_seeds),
         fuzz_target=FuzzTarget(
             benchmark=Benchmark(name='bench', src_dir=Path('/benchmarks/bench'), config_path=Path('/benchmarks/bench/benchmark.yaml')),
             fuzz_target='target',

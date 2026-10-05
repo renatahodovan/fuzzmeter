@@ -244,7 +244,10 @@ The most important campaign fields are:
 Besides ``id``, ``parent``, ``build``, and ``runtime``, a fuzzer entry can
 carry ``allowed_fuzz_targets`` (restrict the entry to some of the campaign fuzz
 targets), ``replay_trials`` (see `Replay Mode`_), ``source_dependencies``,
-and ``local_repo_env``.
+and ``local_repo_env``. A fuzzer definition that does not run the seed corpus,
+because it cannot read inputs it did not write itself, sets ``runs_seeds:
+false``; the coverage of its trials then does not include the seeds'. The
+setting is inherited from the parent.
 
 Fuzzer entries can derive from existing fuzzers and override only the parts
 that change::

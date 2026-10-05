@@ -539,6 +539,33 @@ fuzz_targets:
 
         self.assertEqual({'base': ['base', 'grand']}, candidates)
 
+    def test_fuzzers_inherit_whether_they_run_the_seeds(self) -> None:
+        """Verify that not running the seeds is inherited by derived fuzzers and campaign entries."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'grand', '')
+            _write_fuzzer(root, 'seedless', 'parent: grand\nruns_seeds: false\n')
+            _write_fuzzer(root, 'derived', 'parent: seedless\n')
+            _write_benchmark(root, 'jerryscript', 'jerry')
+
+            config = _load_campaign_config(
+                root,
+                '''
+fuzzers:
+  - grand
+  - derived
+  - id: variant
+    parent: seedless
+fuzz_targets:
+  - jerryscript:jerry
+''',
+            )
+
+        self.assertEqual(
+            {'grand': True, 'derived': False, 'variant': False},
+            {case.fuzzer.id: case.fuzzer.runs_seeds for case in config.cases},
+        )
+
     def test_target_timeout_is_stored_on_campaign_case(self) -> None:
         """Verify that target-level timeouts are stored on the campaign case."""
         with tempfile.TemporaryDirectory() as tmp_dir:
