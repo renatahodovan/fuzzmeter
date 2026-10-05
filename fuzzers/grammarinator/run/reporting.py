@@ -31,8 +31,9 @@ def build_extra_sections(ctx: ReportingContext) -> list[ExtraSection]:
                     type='stacked_area',
                     title='Operation ratio',
                     subtitle='Percentage distribution of the generation, mutators and recombiners of Grammarinator '
-                             'across snapshot corpora. A blackbox corpus keeps every input, so the share is of the '
-                             'inputs made, not of the useful ones.',
+                             'across snapshot corpora. On a libFuzzer target, the corpus keeps the inputs that covered '
+                             'new features; on any other target, it keeps every input, so the share is of the inputs '
+                             'made, not of the useful ones.',
                     x_mode='time',
                     y_mode='percent',
                     series=series,
