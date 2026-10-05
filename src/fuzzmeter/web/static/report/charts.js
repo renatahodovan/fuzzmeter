@@ -294,9 +294,27 @@ function hasRenderableData(spec) {
   return spec.series.length > 0;
 }
 
+/**
+ * Tell whether the fuzzer names under a distribution fit their slots, and the room they
+ * need below the plot when they have to be turned.
+ */
+function distributionLabels(spec, width) {
+  const [, right, bottom, left] = CHART_PAD.distribution;
+  if (spec.kind !== 'distribution' || !spec.rows.length) return { rotate: false, bottom };
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = FONT;
+  const widest = Math.max(...spec.rows.map((row) => ctx.measureText(row.label).width));
+  const slot = (width - left - right) / spec.rows.length;
+  if (widest <= slot * 0.9) return { rotate: false, bottom };
+  return { rotate: true, bottom: Math.ceil(widest * Math.SQRT1_2) + 22 };
+}
+
 function makeFrame(canvas, spec) {
   const prepared = prepareCanvas(canvas);
-  const [top, right, bottom, left] = CHART_PAD[spec.kind] || CHART_PAD.line;
+  const [top, right, padBottom, left] = CHART_PAD[spec.kind] || CHART_PAD.line;
+  const { rotate: rotateLabels, bottom } = spec.kind === 'distribution'
+    ? distributionLabels(spec, prepared.width)
+    : { rotate: false, bottom: padBottom };
   const bounds = chartBounds(spec);
   const plotWidth = prepared.width - left - right;
   const plotHeight = prepared.height - top - bottom;
@@ -311,6 +329,7 @@ function makeFrame(canvas, spec) {
     plotHeight,
     plotWidth,
     right,
+    rotateLabels,
     spec,
     top,
     x(value) { return left + ((value - bounds.xMin) / xSpan) * plotWidth; },
@@ -566,7 +585,8 @@ function drawDistribution(frame) {
     frame.ctx.lineTo(centerX + 9, frame.y(median));
     frame.ctx.stroke();
     frame.ctx.fillStyle = theme().text;
-    drawWrappedLabel(frame.ctx, row.label, centerX, frame.height - frame.bottom + 20, slot * 0.9, 3);
+    if (frame.rotateLabels) drawRotatedLabel(frame.ctx, row.label, centerX + 4, frame.height - frame.bottom + 12);
+    else drawWrappedLabel(frame.ctx, row.label, centerX, frame.height - frame.bottom + 20, slot * 0.9, 1);
     hitboxes.push({ count: row.values.length, label: row.label, max, median, min, q1, q3, x0: centerX - slot * 0.45, x1: centerX + slot * 0.45, y0: frame.top, y1: frame.height - frame.bottom });
   });
   frame.canvas._distributionPayload = { hitboxes, mode: frame.spec.options.mode };
@@ -703,6 +723,9 @@ function exportPayload(frame) {
 function renderCanvasChart(canvas, rawSpec = {}) {
   if (!canvas) return null;
   const spec = normalizeSpec(rawSpec);
+  // Give turned fuzzer names under a distribution the height they need.
+  const turnedLabels = distributionLabels(spec, canvas.getBoundingClientRect().width);
+  canvas.style.height = turnedLabels.rotate ? `${220 + turnedLabels.bottom - CHART_PAD.distribution[2]}px` : '';
   const prepared = prepareCanvas(canvas);
   if (!hasRenderableData(spec)) {
     canvas._chartPayload = null;
