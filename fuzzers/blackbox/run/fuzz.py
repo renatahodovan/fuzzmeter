@@ -69,7 +69,11 @@ class BlackBoxFuzzer:
         self.next_corpus_id = _next_prefixed_id(self.corpus_dir, 'id:')
 
     def run(self) -> None:
-        '''Run the generator-target cycle until the process is stopped.'''
+        '''Run the seeds, then the generator-target cycle until the process is stopped.'''
+        # The seeds are run first, as the guided fuzzers run them, so they are part of the
+        # corpus a blackbox fuzzer is measured on.
+        if self.input_corpus.is_dir():
+            self._run_inputs(_generated_files(self.input_corpus))
         while True:
             LOG.debug('#%d batch generate...', self.batch_index)
             batch_dir = self._create_batch_dir()
@@ -77,11 +81,14 @@ class BlackBoxFuzzer:
             generated_files = _generated_files(batch_dir)
             if not generated_files:
                 raise RuntimeError(f'Generator produced no test cases in {batch_dir}')
-            for generated_path in generated_files:
-                corpus_path = self._copy_to_corpus(generated_path)
-                self._run_target(corpus_path)
-                self._write_stats()
+            self._run_inputs(generated_files)
             LOG.debug('All generated test of #%d iteration is executed.', self.batch_index)
+
+    def _run_inputs(self, paths: list[Path]) -> None:
+        for path in paths:
+            corpus_path = self._copy_to_corpus(path)
+            self._run_target(corpus_path)
+            self._write_stats()
 
     def get_stats(self) -> dict[str, Any]:
         '''Return the latest in-memory execution statistics.'''
