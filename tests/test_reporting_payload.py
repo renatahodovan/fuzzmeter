@@ -340,6 +340,39 @@ class ReportingPayloadTest(unittest.TestCase):
         self.assertEqual('consistent', statuses['llvm-cov report flags'])
         self.assertEqual('consistent', statuses['measurement mode'])
 
+    def test_threats_compare_the_fuzzers_of_each_target(self) -> None:
+        '''Targets differ in their binaries and fuzzers in their input counts by construction.'''
+
+        targets = [
+            {'benchmark': bench, 'fuzz_target': 'target', 'fuzzers': [{'fuzzer': 'a'}, {'fuzzer': 'b'}]}
+            for bench in ('one', 'two')
+        ]
+
+        def record(bench: str, ok: int) -> str:
+            return json.dumps({
+                'schema_version': 2,
+                'measurement': {'mode': 'batched-stateful'},
+                'images': {'fuzzer_target_digest': f'sha256:{bench}'},
+                'inputs': {'status_counts': {'ok': ok, 'failed': 0, 'timeout': 0}},
+            })
+
+        snapshots = {
+            (fuzzer, bench, 'target'): agg_snapshot_row(
+                fuzzer=fuzzer,
+                benchmark=bench,
+                measurement_provenance_json=record(bench, ok),
+            )
+            for bench in ('one', 'two')
+            for fuzzer, ok in (('a', 3), ('b', 12))
+        }
+
+        run_provenance = attach_measurement_provenance(targets=targets, agg_snapshots=snapshots)
+
+        rows = {row['field']: row for row in run_provenance['threats_table']}
+        self.assertEqual('consistent', rows['image digests']['status'])
+        self.assertEqual(2, len(rows['image digests']['values']))
+        self.assertEqual('consistent', rows['input outcomes']['status'])
+
     def test_write_report_writes_static_payload_and_assets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run_dir = Path(tmp)

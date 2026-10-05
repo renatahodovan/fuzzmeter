@@ -74,16 +74,16 @@ def attach_measurement_provenance(
             if _all_same(records)
             else 'Run-level rankings combine coverage with mixed or unavailable provenance.'
         ),
-        'threats_table': _threats_table(records),
+        'threats_table': _threats_table([[record for _, record in records] for _, records in records_by_target]),
     }
 
 
 def _comparable_record(record: dict[str, Any]) -> dict[str, Any]:
     '''Return the record without the values that differ per fuzzer by construction.
 
-    The profile paths and the replay restart and batch counts are outcomes of measuring
-    one fuzzer, not settings shared by the run, so comparing them across fuzzers would
-    report every healthy run as mixed.
+    The profile paths, the replay restart and batch counts and the number of inputs
+    measured are outcomes of measuring one fuzzer, not settings shared by the run, so
+    comparing them across fuzzers would report every healthy run as mixed.
     '''
 
     comparable = dict(record)
@@ -101,6 +101,15 @@ def _comparable_record(record: dict[str, Any]) -> dict[str, Any]:
             key: value
             for key, value in record['measurement'].items()
             if key not in ('artificial_restarts', 'batch_size')
+        }
+    if (record.get('inputs') or {}).get('status_counts'):
+        comparable['inputs'] = {
+            **record['inputs'],
+            'status_counts': {
+                status: count
+                for status, count in record['inputs']['status_counts'].items()
+                if status != 'ok'
+            },
         }
     return comparable
 
@@ -150,7 +159,13 @@ def _badge_label(record: dict[str, Any] | None) -> str:
     return f'{measurement.get("mode") or "unknown mode"}; {freshness}'
 
 
-def _threats_table(records: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
+def _threats_table(records_by_target: list[list[dict[str, Any] | None]]) -> list[dict[str, Any]]:
+    '''Tell for each provenance field whether the fuzzers of every target agree on it.
+
+    Coverage is only compared between the fuzzers of one target, and the targets differ in
+    their binaries by construction, so a field is consistent when it is the same within
+    every target.
+    '''
     fields = [
         ('validity', lambda item: (item.get('validity') or {}).get('status'), 'Invalid or degraded replay data can bias coverage.'),
         ('validity diagnostics', lambda item: _compact((item.get('validity') or {}).get('diagnostics')), 'Diagnostics explain known losses and degraded measurements.'),
@@ -167,15 +182,21 @@ def _threats_table(records: list[dict[str, Any] | None]) -> list[dict[str, Any]]
         ('repetitions', lambda item: _compact(item.get('repetitions')), 'Low, unequal, or below-threshold samples weaken statistical claims.'),
         ('input outcomes', lambda item: _compact(item.get('inputs')), 'Timeouts, failures, and batch-mate losses undercount coverage.'),
     ]
-    comparable = [None if record is None else _comparable_record(record) for record in records]
+    comparable = [
+        [None if record is None else _comparable_record(record) for record in records]
+        for records in records_by_target
+    ]
     rows = []
     for name, getter, threat in fields:
-        values = ['unavailable' if item is None else getter(item) for item in comparable]
-        normalized = ['unavailable' if value is None else str(value) for value in values]
-        unique = sorted(set(normalized))
+        target_values = [
+            {'unavailable' if item is None or getter(item) is None else str(getter(item)) for item in items}
+            for items in comparable
+            if items
+        ]
+        unique = sorted(set().union(*target_values))
         status = (
             'consistent'
-            if len(unique) == 1 and unique != ['unavailable']
+            if target_values and all(len(values) == 1 for values in target_values) and 'unavailable' not in unique
             else 'mixed_or_unavailable'
         )
         rows.append({
@@ -197,7 +218,10 @@ def _compact(value: Any) -> str | None:
 def _is_affected(name: str, values: list[str], status: str) -> bool:
     if status != 'consistent':
         return True
-    value = values[0].lower()
+    return any(_value_is_affected(name, value.lower()) for value in values)
+
+
+def _value_is_affected(name: str, value: str) -> bool:
     if name == 'validity':
         return value != 'valid'
     if name == 'counter update':
