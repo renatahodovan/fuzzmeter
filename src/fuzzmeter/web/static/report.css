@@ -480,6 +480,28 @@ h3{ margin:10px 0 8px 0; font-size:14px; }
   font-variant-numeric:tabular-nums;
 }
 .table.matrix th,.table.matrix td{ white-space:nowrap; min-width:86px; }
+.table.fuzzer-matrix{ width:max-content; table-layout:auto; font-size:12px; }
+.table.fuzzer-matrix th,.table.fuzzer-matrix td{ min-width:0; padding:5px 7px; }
+.table.fuzzer-matrix thead th{ vertical-align:bottom; text-align:center; }
+.matrix-col-label{ writing-mode:vertical-rl; transform:rotate(180deg); }
+.table.fuzzer-matrix .matrix-row-label{
+  position:sticky;
+  left:0;
+  z-index:1;
+  background:var(--panel);
+  text-align:left;
+}
+/* Matrices keep their natural size and wrap to the next row when they do not fit beside each other. */
+.matrix-flow{
+  grid-column:1 / -1;
+  display:flex;
+  flex-wrap:wrap;
+  gap:12px;
+  align-items:flex-start;
+  min-width:0;
+}
+.matrix-flow > .subcard{ flex:1 1 auto; width:max-content; }
+.matrix-flow .subcard-head,.matrix-flow .matrix-note{ contain:inline-size; }
 .table.ranking-table th:first-child,
 .table.ranking-table td:first-child{ width:240px; }
 

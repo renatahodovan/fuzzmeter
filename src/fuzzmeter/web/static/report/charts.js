@@ -977,6 +977,7 @@ function extractTableModel(element) {
       bold: isHeader || Number(style?.fontWeight || 400) >= 600,
       color: isHeader ? EXPORT_MUTED_TEXT : EXPORT_TEXT,
       text: cell.textContent.trim(),
+      vertical: Boolean(cell.querySelector?.('.matrix-col-label')),
     };
   })).filter((row) => row.length);
   return rows.length ? { rows, style: safeComputedStyle(table) } : null;
@@ -1001,7 +1002,8 @@ function renderElementToCanvas(element) {
   model.rows.forEach((row) => {
     row.forEach((cell, index) => {
       measure.font = `${cell.bold ? 700 : 400} 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-      widths[index] = Math.max(widths[index], Math.ceil(measure.measureText(cell.text || '-').width) + paddingX * 2);
+      const textWidth = cell.vertical ? lineHeight : Math.ceil(measure.measureText(cell.text || '-').width);
+      widths[index] = Math.max(widths[index], textWidth + paddingX * 2);
     });
   });
 
@@ -1014,6 +1016,10 @@ function renderElementToCanvas(element) {
     let height = lineHeight + paddingY * 2;
     row.forEach((cell, index) => {
       measure.font = `${cell.bold ? 700 : 400} 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+      if (cell.vertical) {
+        height = Math.max(height, Math.ceil(measure.measureText(cell.text).width) + paddingY * 2);
+        return;
+      }
       const lines = wrapCanvasText(measure, cell.text || '-', widths[index] - paddingX * 2);
       height = Math.max(height, lines.length * lineHeight + paddingY * 2);
     });
@@ -1048,6 +1054,17 @@ function renderElementToCanvas(element) {
 
       ctx.font = `${cell.bold ? 700 : 400} 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
       ctx.fillStyle = cell.color;
+      if (cell.vertical) {
+        ctx.save();
+        ctx.translate(x + cellWidth / 2, y + rowHeight - paddingY);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cell.text, 0, 0);
+        ctx.restore();
+        x += cellWidth + gap;
+        return;
+      }
       ctx.textBaseline = 'top';
       const lines = wrapCanvasText(ctx, cell.text || '-', cellWidth - paddingX * 2);
       const textX = cell.align === 'right'
@@ -1329,17 +1346,23 @@ export function renderMatrixTable(host, matrixData, options = {}) {
   if (matrixData.note) host.appendChild(el('div', 'matrix-note muted small', matrixData.note));
   const labels = matrixData.fuzzers;
   const maxValue = isFiniteNumber(matrixData.max_value) ? Number(matrixData.max_value) : Math.max(0, ...matrixData.matrix.flat().map(number));
-  const table = el('table', 'table matrix');
+  const table = el('table', 'table matrix fuzzer-matrix');
   const thead = el('thead');
   const headerRow = el('tr');
   headerRow.appendChild(el('th', null, ''));
-  labels.forEach((label) => headerRow.appendChild(el('th', 'num', label)));
+  // Column labels run upwards, so a column is as wide as its values and the matrix as a
+  // whole stays readable next to the others.
+  labels.forEach((label) => {
+    const th = el('th', 'num');
+    th.appendChild(el('span', 'matrix-col-label', label));
+    headerRow.appendChild(th);
+  });
   thead.appendChild(headerRow);
   table.appendChild(thead);
   const tbody = el('tbody');
   labels.forEach((rowLabel, rowIndex) => {
     const tr = el('tr');
-    tr.appendChild(el('td', null, rowLabel));
+    tr.appendChild(el('th', 'matrix-row-label', rowLabel));
     labels.forEach((colLabel, colIndex) => {
       const rawValue = (matrixData.matrix[rowIndex] || [])[colIndex];
       const unknown = !isFiniteNumber(rawValue);

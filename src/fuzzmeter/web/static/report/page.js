@@ -540,8 +540,12 @@ function createCoverageBlock(section) {
 
   body.appendChild(lineCard.card);
   body.appendChild(distCard.card);
-  if (matrixCard) body.appendChild(matrixCard.card);
-  if (relCard) body.appendChild(relCard.card);
+  if (matrixCard || relCard) {
+    const matrices = el('div', 'matrix-flow');
+    if (matrixCard) matrices.appendChild(matrixCard.card);
+    if (relCard) matrices.appendChild(relCard.card);
+    body.appendChild(matrices);
+  }
 
   section.coverage = {
     block,
@@ -637,7 +641,7 @@ function createBugBlock(section) {
   });
   block.classList.add('block-topic', 'block-topic-bugs');
   const topRow = el('div', 'block-grid-2');
-  const bottomStack = el('div', 'block-grid-2');
+  const bottomStack = el('div', 'matrix-flow');
   const growthCard = makeCanvasCard({
     title: 'Unique bug growth',
     subtitle: 'Across snapshots',
@@ -747,7 +751,7 @@ function createStatisticsBlock(section) {
   if (!hasMultipleFuzzers(section.target)) return null;
   const statistics = createReportBlock({
     title: 'STATISTICS & SIGNIFICANCE',
-    bodyClass: 'block-grid-2',
+    bodyClass: 'matrix-flow',
   });
   statistics.block.classList.add('block-topic', 'block-topic-statistics');
   const mwuCard = makeMatrixCard({
