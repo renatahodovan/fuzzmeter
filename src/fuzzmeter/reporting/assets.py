@@ -68,6 +68,12 @@ def _find_report_module_dir(candidates: list[Path]) -> Path | None:
     return None
 
 
+_TOP_LEVEL_DECLARATION = re.compile(
+    r'^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)',
+    re.MULTILINE,
+)
+
+
 def _bundle_report_modules(module_dir: Path) -> str:
     order = [
         'state.js',
@@ -94,11 +100,18 @@ def _bundle_report_modules(module_dir: Path) -> str:
         '/* Auto-generated static bundle for file:// report viewing. */',
         '',
     ]
+    # The bundle puts every module into one scope, where a later declaration of a name
+    # silently replaces an earlier one.
+    declared: dict[str, str] = {}
     for name in order:
         source = module_dir / name
         if not source.is_file():
             raise FileNotFoundError(f'Could not locate report module: {source}')
         text = source.read_text(encoding='utf-8')
+        for declaration in _TOP_LEVEL_DECLARATION.findall(text):
+            if declaration in declared:
+                raise ValueError(f'Report modules {declared[declaration]} and {name} both declare {declaration}')
+            declared[declaration] = name
         text = re.sub(r'^\s*import\s+[\s\S]*?;\s*$', '', text, flags=re.MULTILINE)
         text = re.sub(r'^\s*export\s+', '', text, flags=re.MULTILINE)
         parts.append(text.strip())

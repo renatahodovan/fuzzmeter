@@ -33,7 +33,7 @@ export const ALLOWED_CHART_TYPES = [
   'table',
 ];
 
-function normalizeSeries(series) {
+function normalizeExtraSeries(series) {
   return (series || []).map((entry) => ({
     ...entry,
     color: entry.color_hint || fuzzerColor(entry.label || entry.id),
@@ -50,7 +50,7 @@ function normalizeBarRows(chart) {
 }
 
 function normalizeStackedGroups(chart) {
-  const series = normalizeSeries(chart.series);
+  const series = normalizeExtraSeries(chart.series);
   const labels = Array.from(new Set(
     series.flatMap((entry) => (entry.points || []).map((point) => String(point.x))),
   ));
@@ -92,7 +92,7 @@ function createExtraChartCard(section, chart) {
     withLegend: chart.type === 'line' || chart.type === 'stacked_area' || chart.type === 'stacked_bar',
     exportName: `${section.id}-${chart.id}`,
   });
-  const series = normalizeSeries(chart.series);
+  const series = normalizeExtraSeries(chart.series);
   const percentAxis = chart.y_mode === 'percent';
   const xMode = chart.x_mode === 'time' ? 'time' : 'index';
   return {

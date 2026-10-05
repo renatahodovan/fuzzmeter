@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,7 @@ from fuzzmeter.db import DB
 from fuzzmeter.db import bug as db_bug
 from fuzzmeter.db.report_views import ReportingDB
 from fuzzmeter.reporting import build_payload, write_report
-from fuzzmeter.reporting.assets import write_assets
+from fuzzmeter.reporting.assets import _bundle_report_modules, write_assets
 from fuzzmeter.reporting.provenance import attach_measurement_provenance
 from fuzzmeter.web.services.report_service import load_report_payload
 from tests.support.dbs import agg_snapshot_row, reporting_run_db
@@ -458,6 +459,17 @@ class ReportingPayloadTest(unittest.TestCase):
                 ['node', '--no-warnings', '--input-type=module', '-e', _BUNDLE_SMOKE_SCRIPT, str(bundle_path)],
                 check=True,
             )
+
+    def test_report_module_bundle_refuses_names_declared_twice(self) -> None:
+        module_dir = REPO_ROOT / 'src' / 'fuzzmeter' / 'web' / 'static' / 'report'
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp) / 'report'
+            shutil.copytree(module_dir, copy_dir)
+            with (copy_dir / 'app.js').open('a', encoding='utf-8') as app:
+                app.write('\nfunction normalizeSpec() {}\n')
+
+            with self.assertRaisesRegex(ValueError, 'charts.js and app.js both declare normalizeSpec'):
+                _bundle_report_modules(copy_dir)
 
     def test_report_module_bundle_uses_supported_module_syntax(self) -> None:
         module_dir = REPO_ROOT / 'src' / 'fuzzmeter' / 'web' / 'static' / 'report'
