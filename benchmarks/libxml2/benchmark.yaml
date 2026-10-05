@@ -3,3 +3,89 @@ fuzz_targets:
   reader:
     input_mode: in_process
     timeout_s: 1
+  # The whole input is one XML document (xml_plain.c), so that the grammar fuzzers can
+  # produce it. A context-free grammar cannot match the name of a closing tag to its
+  # opening tag, so the target parses in recovery mode.
+  xml_plain:
+    input_mode: in_process
+    timeout_s: 1
+    dictionary: xml.dict
+    fuzzers:
+      afl_grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: document
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/XMLParser.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/generate/XMLParser.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/XmlSerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/XmlConfig.hpp
+      libfuzzer_grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: document
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/XMLParser.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/generate/XMLParser.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/XmlSerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/XmlConfig.hpp
+      grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: document
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/XMLParser.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/generate/XMLParser.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/XmlSerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/XmlConfig.hpp
+      # The BNF fuzzers generate from a variant of the generation grammar (grammarinator/generate_bnf)
+      # that also derives most seeds, see its header.
+      grammar_mutator:
+        build:
+          env:
+            ANTLR_RULE: document
+            ANTLR_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/generate_bnf/XMLParser.g4
+            ANTLR_SPACES: false
+      gramatron:
+        build:
+          env:
+            ANTLR_RULE: document
+            ANTLR_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/generate_bnf/XMLParser.g4
+            ANTLR_SPACES: false
+      atnwalk:
+        build:
+          env:
+            ANTLR_RULE: document
+            ANTLR_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/generate_bnf/XMLParser.g4
+            ANTLR_SPACES: false
+      nautilus:
+        build:
+          env:
+            ANTLR_RULE: document
+            ANTLR_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/generate_bnf/XMLParser.g4
+            ANTLR_SPACES: false
+      libafl_nautilus:
+        build:
+          env:
+            ANTLR_RULE: document
+            ANTLR_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/generate_bnf/XMLParser.g4
+            ANTLR_SPACES: false

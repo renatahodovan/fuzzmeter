@@ -4,6 +4,7 @@ source_dependencies:
 allowed_fuzz_targets:
   - jerryscript:jerry
   - quickjs:fuzz_eval
+  - libxml2:xml_plain
   - sqlite3:sqlite
   - jsoncpp:jsoncpp
   - lua:fuzz_lua

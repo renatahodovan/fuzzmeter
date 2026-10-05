@@ -13,7 +13,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libtool \
         pkg-config \
         zlib1g-dev \
-        liblzma-dev && \
+        liblzma-dev \
+        zip && \
     rm -rf /var/lib/apt/lists/*
 
 RUN git clone --depth 1 https://gitlab.gnome.org/GNOME/libxml2.git "${SRC}/libxml2"
@@ -22,3 +23,5 @@ WORKDIR ${SRC}/libxml2
 
 COPY build.sh "${SRC}/"
 COPY benchmark.yaml /benchmark.yaml
+COPY xml_plain.c "${SRC}/"
+COPY grammarinator/ $SRC/grammarinator
