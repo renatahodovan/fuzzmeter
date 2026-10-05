@@ -18,7 +18,7 @@ parser grammar JSONParser;
 options {  tokenVocab = JSONLexer; }
 
 json
-    : SETTING BOM? value EOF
+    : BOM? value EOF
     ;
 
 obj

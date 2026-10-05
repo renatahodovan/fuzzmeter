@@ -1,11 +1,5 @@
 lexer grammar JSONLexer;
 
-SETTING
-    : . . . . -> pushMode(JSON)
-    ;
-
-mode JSON;
-
 LBRACE
     : '{'
     ;

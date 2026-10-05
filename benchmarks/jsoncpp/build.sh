@@ -28,10 +28,10 @@ if [ $FUZZER == "libfuzzer_grammarinator" ]; then
   EXTRA_FLAGS=$LIBFUZZER_FLAGS
 fi
 
-# Compile fuzzer.
+# Compile the fuzz target that reads the whole input as JSON.
 $CXX $CXXFLAGS \
   -I../include \
-  -c ../src/test_lib_json/fuzz.cpp \
+  -c $SRC/json_raw.cpp \
   $EXTRA_FLAGS \
   -o /tmp/fuzz.o
 
