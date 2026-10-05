@@ -1,0 +1,87 @@
+benchmark: pcre2
+fuzz_targets:
+  # The whole input is one regular expression (pattern.c), so that the grammar fuzzers
+  # can produce it.
+  pattern:
+    input_mode: in_process
+    timeout_s: 1
+    dictionary: pcre2.dict
+    fuzzers:
+      afl_grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: pcre
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/PCRE.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/PCRE.g4
+        runtime:
+          env:
+            GRAFL_MAX_DEPTH: 30
+            GRAFL_MAX_TOKENS: 256
+      libfuzzer_grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: pcre
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/PCRE.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/PCRE.g4
+        runtime:
+          args:
+            - -ignore_remaining_args=1
+            - -max_depth=30
+            - -max_tokens=256
+      grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: pcre
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/PCRE.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/PCRE.g4
+        runtime:
+          args:
+            - --max-depth=30
+            - --max-tokens=256
+      grammar_mutator:
+        build:
+          env:
+            ANTLR_RULE: pcre
+            ANTLR_GRAMMARS:
+              - grammarinator/PCRE.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/PCRE.g4
+            ANTLR_SPACES: false
+      gramatron:
+        build:
+          env:
+            ANTLR_RULE: pcre
+            ANTLR_GRAMMARS:
+              - grammarinator/gramatron/PCRE.g4
+            ANTLR_SPACES: false
+            # The deepest nesting whose automaton stays small: 90 MB, 1.4 GB once loaded.
+            GRAMATRON_STACK_LIMIT: 6
+      atnwalk:
+        build:
+          env:
+            ANTLR_RULE: pcre
+            ANTLR_GRAMMARS:
+              - grammarinator/PCRE.g4
+            ANTLR_SPACES: false
+      nautilus:
+        build:
+          env:
+            ANTLR_RULE: pcre
+            ANTLR_GRAMMARS:
+              - grammarinator/PCRE.g4
+            ANTLR_SPACES: false
+      libafl_nautilus:
+        build:
+          env:
+            ANTLR_RULE: pcre
+            ANTLR_GRAMMARS:
+              - grammarinator/PCRE.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/PCRE.g4
+            ANTLR_SPACES: false

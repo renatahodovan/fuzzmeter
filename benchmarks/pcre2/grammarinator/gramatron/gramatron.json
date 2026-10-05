@@ -1,0 +1,2501 @@
+{
+ "n_start": [
+  "n_pcre"
+ ],
+ "n_pcre": [
+  "n_alternation"
+ ],
+ "n_alternation": [
+  "n_expr n_alternation__h0",
+  "n_expr",
+  "n_alternation__h0"
+ ],
+ "n_expr": [
+  "n_expr__h0"
+ ],
+ "n_alternation__h0": [
+  "n_Pipe n_expr n_alternation__h0",
+  "n_Pipe n_expr",
+  "n_Pipe n_alternation__h0",
+  "n_Pipe"
+ ],
+ "n_expr__h0": [
+  "n_element n_expr__h0",
+  "n_element"
+ ],
+ "n_Pipe": [
+  "'|'"
+ ],
+ "n_element": [
+  "n_atom n_element__h0",
+  "n_atom"
+ ],
+ "n_atom": [
+  "n_extended_character_class",
+  "n_option_setting",
+  "n_backtracking_control",
+  "n_callout",
+  "n_capture",
+  "n_atomic_group",
+  "n_lookaround",
+  "n_named_lookaround",
+  "n_script_run_group",
+  "n_scan_substring",
+  "n_backreference",
+  "n_subroutine_reference",
+  "n_conditional_pattern",
+  "n_comment",
+  "n_character",
+  "n_character_type",
+  "n_character_class",
+  "n_posix_character_class",
+  "n_builtin_identifier",
+  "n_letter",
+  "n_digit",
+  "n_anchor",
+  "n_match_point_reset",
+  "n_quoting",
+  "n_other"
+ ],
+ "n_element__h0": [
+  "n_quantifier"
+ ],
+ "n_extended_character_class": [
+  "'(?[' n_extended_character_class__h0 '])'",
+  "'(?[])'"
+ ],
+ "n_option_setting": [
+  "n_OPar n_option_setting__h6 n_CPar"
+ ],
+ "n_backtracking_control": [
+  "'(*' n_backtracking_control__h13 n_CPar"
+ ],
+ "n_callout": [
+  "'(?C' n_callout__h0 n_CPar",
+  "'(?C)'",
+  "'(?C' n_callout__h9 n_CPar"
+ ],
+ "n_capture": [
+  "n_OPar n_capture__h5 n_CPar",
+  "'()'"
+ ],
+ "n_atomic_group": [
+  "'(?>' n_alternation n_CPar",
+  "'(?>)'"
+ ],
+ "n_lookaround": [
+  "'(?' n_lookaround__h0 n_alternation n_CPar",
+  "'(?' n_lookaround__h0 n_CPar"
+ ],
+ "n_named_lookaround": [
+  "'(*' n_named_lookaround__h0 n_Col n_alternation n_CPar",
+  "'(*' n_named_lookaround__h0 ':)'"
+ ],
+ "n_script_run_group": [
+  "'(*' n_script_run_group__h0 n_Col n_alternation n_CPar",
+  "'(*' n_script_run_group__h0 ':)'"
+ ],
+ "n_scan_substring": [
+  "'(*' n_scan_substring__h0 ':(' n_reference_argument n_scan_substring__h1 n_CPar n_alternation n_CPar",
+  "'(*' n_scan_substring__h0 ':(' n_reference_argument n_scan_substring__h1 '))'",
+  "'(*' n_scan_substring__h0 ':(' n_reference_argument n_CPar n_alternation n_CPar",
+  "'(*' n_scan_substring__h0 ':(' n_reference_argument '))'"
+ ],
+ "n_backreference": [
+  "n_BSlash n_backreference__h10",
+  "'(?P=' n_name n_CPar"
+ ],
+ "n_subroutine_reference": [
+  "'(?' n_subroutine_reference__h2 n_subroutine_reference__h4 n_CPar",
+  "'(?' n_subroutine_reference__h2 n_CPar",
+  "'\\g' n_subroutine_reference__h9"
+ ],
+ "n_conditional_pattern": [
+  "'(?' n_conditional_pattern__h6 n_expr n_conditional_pattern__h7 n_CPar",
+  "'(?' n_conditional_pattern__h6 n_expr n_CPar",
+  "'(?' n_conditional_pattern__h6 n_conditional_pattern__h7 n_CPar",
+  "'(?' n_conditional_pattern__h6 n_CPar"
+ ],
+ "n_comment": [
+  "'(?#' n_comment__h1 n_CPar",
+  "'(?#)'"
+ ],
+ "n_character": [
+  "n_BSlash n_character__h6"
+ ],
+ "n_character_type": [
+  "n_Dot",
+  "n_BSlash n_character_type__h6"
+ ],
+ "n_character_class": [
+  "n_OBrack n_character_class__h0 n_CBrack n_character_class__h1 n_CBrack",
+  "n_OBrack n_character_class__h0 ']]'",
+  "'[]' n_character_class__h1 n_CBrack",
+  "'[]]'",
+  "n_OBrack n_character_class__h2 n_character_class_atom n_character_class__h3 n_CBrack",
+  "n_OBrack n_character_class__h2 n_character_class_atom n_CBrack",
+  "n_OBrack n_character_class_atom n_character_class__h3 n_CBrack",
+  "n_OBrack n_character_class_atom n_CBrack"
+ ],
+ "n_posix_character_class": [
+  "'[:' n_posix_character_class__h0 n_letters ':]'",
+  "'[:' n_letters ':]'"
+ ],
+ "n_builtin_identifier": [
+  "n_BuiltinName",
+  "n_Utf",
+  "n_Ucp",
+  "n_NoAutoPossess",
+  "n_NoStartOpt",
+  "n_NoJit",
+  "n_NoDotstarAnchor",
+  "n_Cr",
+  "n_Lf",
+  "n_Crlf",
+  "n_Anycrlf",
+  "n_Any",
+  "n_Nul",
+  "n_LimitMatch",
+  "n_LimitDepth",
+  "n_LimitHeap",
+  "n_LimitRecursion",
+  "n_BsrAnycrlf",
+  "n_BsrUnicode",
+  "n_Accept",
+  "n_Fail",
+  "n_Fu",
+  "n_Mark",
+  "n_Commit",
+  "n_Prune",
+  "n_Skip",
+  "n_Then",
+  "n_Error",
+  "n_Nothing",
+  "n_Notempty",
+  "n_NotemptyAtstart",
+  "n_Version",
+  "n_PositiveLookahead",
+  "n_Pla",
+  "n_NegativeLookahead",
+  "n_Nla",
+  "n_PositiveLookbehind",
+  "n_Plb",
+  "n_NegativeLookbehind",
+  "n_Nlb",
+  "n_NonAtomicPositiveLookahead",
+  "n_Napla",
+  "n_NonAtomicPositiveLookbehind",
+  "n_Naplb",
+  "n_ScriptRun",
+  "n_Sr",
+  "n_AtomicScriptRun",
+  "n_Asr",
+  "n_Atomic",
+  "n_ScanSubstring",
+  "n_Scs"
+ ],
+ "n_letter": [
+  "n_Al",
+  "n_Bl",
+  "n_Cl",
+  "n_Dl",
+  "n_El",
+  "n_Fl",
+  "n_Gl",
+  "n_Hl",
+  "n_Il",
+  "n_Jl",
+  "n_Kl",
+  "n_Ll",
+  "n_Ml",
+  "n_Nl",
+  "n_Ol",
+  "n_Pl",
+  "n_Ql",
+  "n_Rl",
+  "n_Sl",
+  "n_Tl",
+  "n_Ul",
+  "n_Vl",
+  "n_Wl",
+  "n_Xl",
+  "n_Yl",
+  "n_Zl",
+  "n_Au",
+  "n_Bu",
+  "n_Cu",
+  "n_Du",
+  "n_Eu",
+  "n_Fu",
+  "n_Gu",
+  "n_Hu",
+  "n_Iu",
+  "n_Ju",
+  "n_Ku",
+  "n_Lu",
+  "n_Mu",
+  "n_Nu",
+  "n_Ou",
+  "n_Pu",
+  "n_Qu",
+  "n_Ru",
+  "n_Su",
+  "n_Tu",
+  "n_Uu",
+  "n_Vu",
+  "n_Wu",
+  "n_Xu",
+  "n_Yu",
+  "n_Zu",
+  "n_UScore"
+ ],
+ "n_digit": [
+  "n_D0",
+  "n_D1",
+  "n_D2",
+  "n_D3",
+  "n_D4",
+  "n_D5",
+  "n_D6",
+  "n_D7",
+  "n_D8",
+  "n_D9"
+ ],
+ "n_anchor": [
+  "n_BSlash n_anchor__h0",
+  "n_Caret",
+  "n_Dollar"
+ ],
+ "n_match_point_reset": [
+  "'\\K'"
+ ],
+ "n_quoting": [
+  "n_BSlash n_quoting__h2"
+ ],
+ "n_other": [
+  "n_OBrace",
+  "n_CBrace",
+  "n_CBrack",
+  "n_Comma",
+  "n_Dash",
+  "n_UScore",
+  "n_Eq",
+  "n_Amp",
+  "n_Lt",
+  "n_Gt",
+  "n_Quote",
+  "n_Col",
+  "n_Hash",
+  "n_Excl",
+  "n_DQuote",
+  "n_Percent",
+  "n_Slash",
+  "n_Semi",
+  "n_At",
+  "n_BQuote",
+  "n_Tilde",
+  "n_Blank",
+  "n_OTHER"
+ ],
+ "n_quantifier": [
+  "n_quantifier__h0 n_quantifier__h2",
+  "n_quantifier__h0",
+  "n_OBrace n_quantifier__h3 n_quantifier__h11 n_CBrace n_quantifier__h13",
+  "n_OBrace n_quantifier__h3 n_quantifier__h11 n_CBrace",
+  "n_OBrace n_quantifier__h11 n_CBrace n_quantifier__h13",
+  "n_OBrace n_quantifier__h11 n_CBrace"
+ ],
+ "n_extended_character_class__h0": [
+  "n_extended_character_class_item n_extended_character_class__h0",
+  "n_extended_character_class_item"
+ ],
+ "n_OPar": [
+  "'('"
+ ],
+ "n_option_setting__h6": [
+  "n_Star n_option_setting__h1",
+  "n_QMark n_option_setting__h2 n_option_setting__h3 n_option_setting__h5",
+  "n_QMark n_option_setting__h2 n_option_setting__h3",
+  "n_QMark n_option_setting__h2 n_option_setting__h5",
+  "n_QMark n_option_setting__h2",
+  "n_QMark n_option_setting__h3 n_option_setting__h5",
+  "n_QMark n_option_setting__h3",
+  "n_QMark n_option_setting__h5",
+  "n_QMark"
+ ],
+ "n_CPar": [
+  "')'"
+ ],
+ "n_backtracking_control__h13": [
+  "n_accept_ n_backtracking_control__h1",
+  "n_accept_",
+  "n_fail n_backtracking_control__h3",
+  "n_fail",
+  "n_backtracking_control__h4 n_Col n_verb_name",
+  "n_Col n_verb_name",
+  "n_commit n_backtracking_control__h6",
+  "n_commit",
+  "n_prune n_backtracking_control__h8",
+  "n_prune",
+  "n_skip n_backtracking_control__h10",
+  "n_skip",
+  "n_then n_backtracking_control__h12",
+  "n_then"
+ ],
+ "n_callout__h0": [
+  "n_digits"
+ ],
+ "n_callout__h9": [
+  "n_Quote n_callout__h1 n_Quote",
+  "'\u0001\u0001'",
+  "n_DQuote n_callout__h2 n_DQuote",
+  "'\"\"'",
+  "n_BQuote n_callout__h3 n_BQuote",
+  "'``'",
+  "n_Caret n_callout__h4 n_Caret",
+  "'^^'",
+  "n_Percent n_callout__h5 n_Percent",
+  "'%%'",
+  "n_Hash n_callout__h6 n_Hash",
+  "'##'",
+  "n_Dollar n_callout__h7 n_Dollar",
+  "'$$'",
+  "n_OBrace n_callout__h8 n_CBrace",
+  "'{}'"
+ ],
+ "n_capture__h5": [
+  "n_alternation",
+  "n_QMark n_capture__h4"
+ ],
+ "n_lookaround__h0": [
+  "n_Eq",
+  "n_Excl",
+  "'<='",
+  "'<!'",
+  "n_Star",
+  "'<*'"
+ ],
+ "n_named_lookaround__h0": [
+  "n_PositiveLookahead",
+  "n_Pla",
+  "n_NegativeLookahead",
+  "n_Nla",
+  "n_PositiveLookbehind",
+  "n_Plb",
+  "n_NegativeLookbehind",
+  "n_Nlb",
+  "n_NonAtomicPositiveLookahead",
+  "n_Napla",
+  "n_NonAtomicPositiveLookbehind",
+  "n_Naplb",
+  "n_Atomic"
+ ],
+ "n_Col": [
+  "':'"
+ ],
+ "n_script_run_group__h0": [
+  "n_ScriptRun",
+  "n_Sr",
+  "n_AtomicScriptRun",
+  "n_Asr"
+ ],
+ "n_scan_substring__h0": [
+  "n_Scs",
+  "n_ScanSubstring"
+ ],
+ "n_reference_argument": [
+  "n_reference_argument__h1 n_digits",
+  "n_digits",
+  "n_Lt n_name n_Gt",
+  "n_Quote n_name n_Quote"
+ ],
+ "n_scan_substring__h1": [
+  "n_Comma n_reference_argument n_scan_substring__h1",
+  "n_Comma n_reference_argument"
+ ],
+ "n_BSlash": [
+  "'\\'"
+ ],
+ "n_backreference__h10": [
+  "n_Gl n_backreference__h1 n_digits",
+  "n_Gl n_digits",
+  "'g{' n_backreference__h2 n_backreference__h4 n_digits n_backreference__h5 n_CBrace",
+  "'g{' n_backreference__h2 n_backreference__h4 n_digits n_CBrace",
+  "'g{' n_backreference__h2 n_digits n_backreference__h5 n_CBrace",
+  "'g{' n_backreference__h2 n_digits n_CBrace",
+  "'g{' n_backreference__h4 n_digits n_backreference__h5 n_CBrace",
+  "'g{' n_backreference__h4 n_digits n_CBrace",
+  "'g{' n_digits n_backreference__h5 n_CBrace",
+  "'g{' n_digits n_CBrace",
+  "'g{' n_backreference__h6 n_name n_backreference__h7 n_CBrace",
+  "'g{' n_backreference__h6 n_name n_CBrace",
+  "'g{' n_name n_backreference__h7 n_CBrace",
+  "'g{' n_name n_CBrace",
+  "'k<' n_name n_Gt",
+  "'k\u0001' n_name n_Quote",
+  "'k{' n_backreference__h8 n_name n_backreference__h9 n_CBrace",
+  "'k{' n_backreference__h8 n_name n_CBrace",
+  "'k{' n_name n_backreference__h9 n_CBrace",
+  "'k{' n_name n_CBrace"
+ ],
+ "n_name": [
+  "n_builtin_identifier",
+  "n_name__h0 n_name__h2",
+  "n_name__h0"
+ ],
+ "n_subroutine_reference__h2": [
+  "n_Ru",
+  "n_subroutine_reference__h1 n_digits",
+  "n_digits",
+  "n_Amp n_name",
+  "'P>' n_name"
+ ],
+ "n_subroutine_reference__h4": [
+  "n_OPar n_reference_argument n_subroutine_reference__h3 n_CPar",
+  "n_OPar n_reference_argument n_CPar"
+ ],
+ "n_subroutine_reference__h9": [
+  "n_Lt n_name n_Gt",
+  "n_Quote n_name n_Quote",
+  "n_Lt n_subroutine_reference__h6 n_digits n_Gt",
+  "n_Lt n_digits n_Gt",
+  "n_Quote n_subroutine_reference__h8 n_digits n_Quote",
+  "n_Quote n_digits n_Quote"
+ ],
+ "n_conditional_pattern__h6": [
+  "n_OPar n_conditional_pattern__h5 n_CPar",
+  "n_callout",
+  "n_lookaround",
+  "n_named_lookaround"
+ ],
+ "n_conditional_pattern__h7": [
+  "n_Pipe n_expr",
+  "n_Pipe"
+ ],
+ "n_comment__h1": [
+  "n_comment__h0 n_comment__h1",
+  "n_comment__h0"
+ ],
+ "n_character__h6": [
+  "n_Al",
+  "n_Cl n_any_token",
+  "n_El",
+  "n_Fl",
+  "n_Nl",
+  "n_Rl",
+  "n_Tl",
+  "n_digit n_character__h1",
+  "n_digit",
+  "'o{' n_octal_digit n_character__h2 n_CBrace",
+  "'o{' n_octal_digit n_CBrace",
+  "n_Xl n_hex n_character__h3",
+  "n_Xl n_hex",
+  "'x{' n_hex n_character__h4 n_CBrace",
+  "'x{' n_hex n_CBrace",
+  "'N{U+' n_hex n_character__h5 n_CBrace",
+  "'N{U+' n_hex n_CBrace"
+ ],
+ "n_Dot": [
+  "'.'"
+ ],
+ "n_character_type__h6": [
+  "n_Cu",
+  "n_Dl",
+  "n_Du",
+  "n_Hl",
+  "n_Hu",
+  "n_Nu",
+  "'p{' n_character_type__h0 n_name n_character_type__h1 n_character_type__h2 n_CBrace",
+  "'p{' n_character_type__h0 n_name n_character_type__h1 n_CBrace",
+  "'p{' n_character_type__h0 n_name n_character_type__h2 n_CBrace",
+  "'p{' n_character_type__h0 n_name n_CBrace",
+  "'p{' n_name n_character_type__h1 n_character_type__h2 n_CBrace",
+  "'p{' n_name n_character_type__h1 n_CBrace",
+  "'p{' n_name n_character_type__h2 n_CBrace",
+  "'p{' n_name n_CBrace",
+  "'P{' n_name n_character_type__h3 n_character_type__h4 n_CBrace",
+  "'P{' n_name n_character_type__h3 n_CBrace",
+  "'P{' n_name n_character_type__h4 n_CBrace",
+  "'P{' n_name n_CBrace",
+  "n_Pl n_letter n_character_type__h5",
+  "n_Pl n_letter",
+  "n_Ru",
+  "n_Sl",
+  "n_Su",
+  "n_Vl",
+  "n_Vu",
+  "n_Wl",
+  "n_Wu",
+  "n_Xu"
+ ],
+ "n_OBrack": [
+  "'['"
+ ],
+ "n_character_class__h0": [
+  "n_Caret"
+ ],
+ "n_CBrack": [
+  "']'"
+ ],
+ "n_character_class__h1": [
+  "n_character_class_atom n_character_class__h1",
+  "n_character_class_atom"
+ ],
+ "n_character_class__h2": [
+  "n_Caret"
+ ],
+ "n_character_class_atom": [
+  "n_character_class_range",
+  "n_posix_character_class",
+  "n_character",
+  "n_character_type",
+  "n_quoting",
+  "n_BSlash n_character_class_atom__h0",
+  "n_character_class_atom__h1"
+ ],
+ "n_character_class__h3": [
+  "n_character_class_atom n_character_class__h3",
+  "n_character_class_atom"
+ ],
+ "n_posix_character_class__h0": [
+  "n_Caret"
+ ],
+ "n_letters": [
+  "n_letters__h0 n_letters__h1",
+  "n_letters__h0"
+ ],
+ "n_BuiltinName": [
+  "'General_Category'",
+  "'gc'",
+  "'Script'",
+  "'Script_Extensions'",
+  "'Bidi_Class'",
+  "'Alphabetic'",
+  "'Alpha'",
+  "'ASCII'",
+  "'ASCII_Hex_Digit'",
+  "'Assigned'",
+  "'Any'",
+  "'Bidi_Control'",
+  "'Case_Ignorable'",
+  "'Cased'",
+  "'Changes_When_Casefolded'",
+  "'Changes_When_Casemapped'",
+  "'Dash'",
+  "'Default_Ignorable_Code_Point'",
+  "'Deprecated'",
+  "'Diacritic'",
+  "'Extender'",
+  "'Grapheme_Base'",
+  "'Grapheme_Extend'",
+  "'Hex_Digit'",
+  "'ID_Continue'",
+  "'ID_Start'",
+  "'Join_Control'",
+  "'Lowercase'",
+  "'Math'",
+  "'Noncharacter_Code_Point'",
+  "'Pattern_Syntax'",
+  "'Pattern_White_Space'",
+  "'Quotation_Mark'",
+  "'Soft_Dotted'",
+  "'Terminal_Punctuation'",
+  "'Unified_Ideograph'",
+  "'Uppercase'",
+  "'White_Space'",
+  "'XID_Continue'",
+  "'XID_Start'",
+  "'Lu'",
+  "'Ll'",
+  "'Lt'",
+  "'Lm'",
+  "'Lo'",
+  "'Mn'",
+  "'Mc'",
+  "'Me'",
+  "'Nd'",
+  "'Nl'",
+  "'No'",
+  "'Pc'",
+  "'Pd'",
+  "'Ps'",
+  "'Pe'",
+  "'Pi'",
+  "'Pf'",
+  "'Po'",
+  "'Sm'",
+  "'Sc'",
+  "'Sk'",
+  "'So'",
+  "'Zs'",
+  "'Zl'",
+  "'Zp'",
+  "'Cc'",
+  "'Cf'",
+  "'Cs'",
+  "'Co'",
+  "'Cn'",
+  "'Greek'",
+  "'Latin'",
+  "'Cyrillic'",
+  "'Han'",
+  "'Hiragana'",
+  "'Katakana'",
+  "'Yes'",
+  "'Xan'",
+  "'Xps'",
+  "'Xsp'",
+  "'Xwd'",
+  "'Xuc'",
+  "'Xs'"
+ ],
+ "n_Utf": [
+  "'UTF'"
+ ],
+ "n_Ucp": [
+  "'UCP'"
+ ],
+ "n_NoAutoPossess": [
+  "'NO_AUTO_POSSESS'"
+ ],
+ "n_NoStartOpt": [
+  "'NO_START_OPT'"
+ ],
+ "n_NoJit": [
+  "'NO_JIT'"
+ ],
+ "n_NoDotstarAnchor": [
+  "'NO_DOTSTAR_ANCHOR'"
+ ],
+ "n_Cr": [
+  "'CR'"
+ ],
+ "n_Lf": [
+  "'LF'"
+ ],
+ "n_Crlf": [
+  "'CRLF'"
+ ],
+ "n_Anycrlf": [
+  "'ANYCRLF'"
+ ],
+ "n_Any": [
+  "'ANY'"
+ ],
+ "n_Nul": [
+  "'NUL'"
+ ],
+ "n_LimitMatch": [
+  "'LIMIT_MATCH'"
+ ],
+ "n_LimitDepth": [
+  "'LIMIT_DEPTH'"
+ ],
+ "n_LimitHeap": [
+  "'LIMIT_HEAP'"
+ ],
+ "n_LimitRecursion": [
+  "'LIMIT_RECURSION'"
+ ],
+ "n_BsrAnycrlf": [
+  "'BSR_ANYCRLF'"
+ ],
+ "n_BsrUnicode": [
+  "'BSR_UNICODE'"
+ ],
+ "n_Accept": [
+  "'ACCEPT'"
+ ],
+ "n_Fail": [
+  "'FAIL'"
+ ],
+ "n_Fu": [
+  "'F'"
+ ],
+ "n_Mark": [
+  "'MARK'"
+ ],
+ "n_Commit": [
+  "'COMMIT'"
+ ],
+ "n_Prune": [
+  "'PRUNE'"
+ ],
+ "n_Skip": [
+  "'SKIP'"
+ ],
+ "n_Then": [
+  "'THEN'"
+ ],
+ "n_Error": [
+  "'ERROR'"
+ ],
+ "n_Nothing": [
+  "'NOTHING'"
+ ],
+ "n_Notempty": [
+  "'NOTEMPTY'"
+ ],
+ "n_NotemptyAtstart": [
+  "'NOTEMPTY_ATSTART'"
+ ],
+ "n_Version": [
+  "'VERSION'"
+ ],
+ "n_PositiveLookahead": [
+  "'positive_lookahead'"
+ ],
+ "n_Pla": [
+  "'pla'"
+ ],
+ "n_NegativeLookahead": [
+  "'negative_lookahead'"
+ ],
+ "n_Nla": [
+  "'nla'"
+ ],
+ "n_PositiveLookbehind": [
+  "'positive_lookbehind'"
+ ],
+ "n_Plb": [
+  "'plb'"
+ ],
+ "n_NegativeLookbehind": [
+  "'negative_lookbehind'"
+ ],
+ "n_Nlb": [
+  "'nlb'"
+ ],
+ "n_NonAtomicPositiveLookahead": [
+  "'non_atomic_positive_lookahead'"
+ ],
+ "n_Napla": [
+  "'napla'"
+ ],
+ "n_NonAtomicPositiveLookbehind": [
+  "'non_atomic_positive_lookbehind'"
+ ],
+ "n_Naplb": [
+  "'naplb'"
+ ],
+ "n_ScriptRun": [
+  "'script_run'"
+ ],
+ "n_Sr": [
+  "'sr'"
+ ],
+ "n_AtomicScriptRun": [
+  "'atomic_script_run'"
+ ],
+ "n_Asr": [
+  "'asr'"
+ ],
+ "n_Atomic": [
+  "'atomic'"
+ ],
+ "n_ScanSubstring": [
+  "'scan_substring'"
+ ],
+ "n_Scs": [
+  "'scs'"
+ ],
+ "n_Al": [
+  "'a'"
+ ],
+ "n_Bl": [
+  "'b'"
+ ],
+ "n_Cl": [
+  "'c'"
+ ],
+ "n_Dl": [
+  "'d'"
+ ],
+ "n_El": [
+  "'e'"
+ ],
+ "n_Fl": [
+  "'f'"
+ ],
+ "n_Gl": [
+  "'g'"
+ ],
+ "n_Hl": [
+  "'h'"
+ ],
+ "n_Il": [
+  "'i'"
+ ],
+ "n_Jl": [
+  "'j'"
+ ],
+ "n_Kl": [
+  "'k'"
+ ],
+ "n_Ll": [
+  "'l'"
+ ],
+ "n_Ml": [
+  "'m'"
+ ],
+ "n_Nl": [
+  "'n'"
+ ],
+ "n_Ol": [
+  "'o'"
+ ],
+ "n_Pl": [
+  "'p'"
+ ],
+ "n_Ql": [
+  "'q'"
+ ],
+ "n_Rl": [
+  "'r'"
+ ],
+ "n_Sl": [
+  "'s'"
+ ],
+ "n_Tl": [
+  "'t'"
+ ],
+ "n_Ul": [
+  "'u'"
+ ],
+ "n_Vl": [
+  "'v'"
+ ],
+ "n_Wl": [
+  "'w'"
+ ],
+ "n_Xl": [
+  "'x'"
+ ],
+ "n_Yl": [
+  "'y'"
+ ],
+ "n_Zl": [
+  "'z'"
+ ],
+ "n_Au": [
+  "'A'"
+ ],
+ "n_Bu": [
+  "'B'"
+ ],
+ "n_Cu": [
+  "'C'"
+ ],
+ "n_Du": [
+  "'D'"
+ ],
+ "n_Eu": [
+  "'E'"
+ ],
+ "n_Gu": [
+  "'G'"
+ ],
+ "n_Hu": [
+  "'H'"
+ ],
+ "n_Iu": [
+  "'I'"
+ ],
+ "n_Ju": [
+  "'J'"
+ ],
+ "n_Ku": [
+  "'K'"
+ ],
+ "n_Lu": [
+  "'L'"
+ ],
+ "n_Mu": [
+  "'M'"
+ ],
+ "n_Nu": [
+  "'N'"
+ ],
+ "n_Ou": [
+  "'O'"
+ ],
+ "n_Pu": [
+  "'P'"
+ ],
+ "n_Qu": [
+  "'Q'"
+ ],
+ "n_Ru": [
+  "'R'"
+ ],
+ "n_Su": [
+  "'S'"
+ ],
+ "n_Tu": [
+  "'T'"
+ ],
+ "n_Uu": [
+  "'U'"
+ ],
+ "n_Vu": [
+  "'V'"
+ ],
+ "n_Wu": [
+  "'W'"
+ ],
+ "n_Xu": [
+  "'X'"
+ ],
+ "n_Yu": [
+  "'Y'"
+ ],
+ "n_Zu": [
+  "'Z'"
+ ],
+ "n_UScore": [
+  "'_'"
+ ],
+ "n_D0": [
+  "'0'"
+ ],
+ "n_D1": [
+  "'1'"
+ ],
+ "n_D2": [
+  "'2'"
+ ],
+ "n_D3": [
+  "'3'"
+ ],
+ "n_D4": [
+  "'4'"
+ ],
+ "n_D5": [
+  "'5'"
+ ],
+ "n_D6": [
+  "'6'"
+ ],
+ "n_D7": [
+  "'7'"
+ ],
+ "n_D8": [
+  "'8'"
+ ],
+ "n_D9": [
+  "'9'"
+ ],
+ "n_anchor__h0": [
+  "n_Bl",
+  "n_Bu",
+  "n_Au",
+  "n_Zl",
+  "n_Zu",
+  "n_Gu"
+ ],
+ "n_Caret": [
+  "'^'"
+ ],
+ "n_Dollar": [
+  "'$'"
+ ],
+ "n_quoting__h2": [
+  "n_Qu n_quoting__h0 n_quoting__h1",
+  "n_Qu n_quoting__h0",
+  "n_Qu n_quoting__h1",
+  "n_Qu",
+  "n_Eu",
+  "n_OTHER",
+  "n_Blank",
+  "n_Excl",
+  "n_DQuote",
+  "n_Hash",
+  "n_Dollar",
+  "n_Percent",
+  "n_Amp",
+  "n_Quote",
+  "n_OPar",
+  "n_CPar",
+  "n_Star",
+  "n_Plus",
+  "n_Comma",
+  "n_Dash",
+  "n_Dot",
+  "n_Slash",
+  "n_Col",
+  "n_Semi",
+  "n_Lt",
+  "n_Eq",
+  "n_Gt",
+  "n_QMark",
+  "n_At",
+  "n_OBrack",
+  "n_BSlash",
+  "n_CBrack",
+  "n_Caret",
+  "n_UScore",
+  "n_BQuote",
+  "n_OBrace",
+  "n_Pipe",
+  "n_CBrace",
+  "n_Tilde"
+ ],
+ "n_OBrace": [
+  "'{'"
+ ],
+ "n_CBrace": [
+  "'}'"
+ ],
+ "n_Comma": [
+  "','"
+ ],
+ "n_Dash": [
+  "'-'"
+ ],
+ "n_Eq": [
+  "'='"
+ ],
+ "n_Amp": [
+  "'&'"
+ ],
+ "n_Lt": [
+  "'<'"
+ ],
+ "n_Gt": [
+  "'>'"
+ ],
+ "n_Quote": [
+  "'\u0001'"
+ ],
+ "n_Hash": [
+  "'#'"
+ ],
+ "n_Excl": [
+  "'!'"
+ ],
+ "n_DQuote": [
+  "'\"'"
+ ],
+ "n_Percent": [
+  "'%'"
+ ],
+ "n_Slash": [
+  "'/'"
+ ],
+ "n_Semi": [
+  "';'"
+ ],
+ "n_At": [
+  "'@'"
+ ],
+ "n_BQuote": [
+  "'`'"
+ ],
+ "n_Tilde": [
+  "'~'"
+ ],
+ "n_Blank": [
+  "'\t'",
+  "' '"
+ ],
+ "n_OTHER": [
+  "' '",
+  "'!'",
+  "'\"'",
+  "'#'",
+  "'$'",
+  "'%'",
+  "'&'",
+  "'('",
+  "')'",
+  "'*'",
+  "'+'",
+  "','",
+  "'-'",
+  "'.'",
+  "'/'",
+  "'0'",
+  "'1'",
+  "'2'",
+  "'3'",
+  "'4'",
+  "'5'",
+  "'6'",
+  "'7'",
+  "'8'",
+  "'9'",
+  "':'",
+  "'<'",
+  "'='",
+  "'>'",
+  "'?'",
+  "'@'",
+  "'A'",
+  "'B'",
+  "'C'",
+  "'D'",
+  "'E'",
+  "'G'",
+  "'H'",
+  "'I'",
+  "'J'",
+  "'K'",
+  "'L'",
+  "'M'",
+  "'N'",
+  "'O'",
+  "'P'",
+  "'Q'",
+  "'R'",
+  "'S'",
+  "'T'",
+  "'U'",
+  "'V'",
+  "'W'",
+  "'X'",
+  "'Y'",
+  "'Z'",
+  "'['",
+  "'\\'",
+  "'^'",
+  "'_'",
+  "'`'",
+  "'a'",
+  "'b'",
+  "'c'",
+  "'d'",
+  "'e'",
+  "'f'",
+  "'g'",
+  "'h'",
+  "'i'",
+  "'j'",
+  "'k'",
+  "'l'",
+  "'m'",
+  "'n'",
+  "'o'",
+  "'p'",
+  "'q'",
+  "'r'",
+  "'s'",
+  "'t'",
+  "'u'",
+  "'v'",
+  "'w'",
+  "'y'",
+  "'z'",
+  "'{'",
+  "'|'",
+  "'}'",
+  "'~'"
+ ],
+ "n_quantifier__h0": [
+  "n_QMark",
+  "n_Star",
+  "n_Plus"
+ ],
+ "n_quantifier__h2": [
+  "n_quantifier__h1"
+ ],
+ "n_quantifier__h3": [
+  "n_Blank n_quantifier__h3",
+  "n_Blank"
+ ],
+ "n_quantifier__h11": [
+  "n_digits n_quantifier__h4 n_quantifier__h8",
+  "n_digits n_quantifier__h4",
+  "n_digits n_quantifier__h8",
+  "n_digits",
+  "n_Comma n_quantifier__h9 n_digits n_quantifier__h10",
+  "n_Comma n_quantifier__h9 n_digits",
+  "n_Comma n_digits n_quantifier__h10",
+  "n_Comma n_digits"
+ ],
+ "n_quantifier__h13": [
+  "n_quantifier__h12"
+ ],
+ "n_extended_character_class_item": [
+  "n_character_class",
+  "n_posix_character_class",
+  "n_character",
+  "n_character_type",
+  "n_quoting",
+  "n_OPar n_extended_character_class_item__h0 n_CPar",
+  "'()'",
+  "n_Plus",
+  "n_Pipe",
+  "n_Dash",
+  "n_Amp",
+  "n_Caret",
+  "n_Excl",
+  "n_Blank"
+ ],
+ "n_Star": [
+  "'*'"
+ ],
+ "n_option_setting__h1": [
+  "n_utf n_option_setting__h0",
+  "n_utf",
+  "n_ucp",
+  "n_no_auto_possess",
+  "n_no_start_opt",
+  "n_no_jit",
+  "n_no_dotstar_anchor",
+  "n_newline_conventions",
+  "n_limit_match n_Eq n_digits",
+  "n_limit_depth n_Eq n_digits",
+  "n_limit_heap n_Eq n_digits",
+  "n_limit_recursion n_Eq n_digits",
+  "n_bsr_anycrlf",
+  "n_bsr_unicode",
+  "n_Notempty",
+  "n_NotemptyAtstart"
+ ],
+ "n_QMark": [
+  "'?'"
+ ],
+ "n_option_setting__h2": [
+  "n_Caret"
+ ],
+ "n_option_setting__h3": [
+  "n_option_setting_flag n_option_setting__h3",
+  "n_option_setting_flag"
+ ],
+ "n_option_setting__h5": [
+  "n_Dash n_option_setting__h4",
+  "n_Dash"
+ ],
+ "n_accept_": [
+  "n_Accept"
+ ],
+ "n_backtracking_control__h1": [
+  "n_Col n_backtracking_control__h0",
+  "n_Col"
+ ],
+ "n_fail": [
+  "n_Fail",
+  "n_Fu",
+  "n_Error",
+  "n_Nothing"
+ ],
+ "n_backtracking_control__h3": [
+  "n_Col n_backtracking_control__h2",
+  "n_Col"
+ ],
+ "n_backtracking_control__h4": [
+  "n_mark"
+ ],
+ "n_verb_name": [
+  "n_verb_name__h0 n_verb_name__h1",
+  "n_verb_name__h0"
+ ],
+ "n_commit": [
+  "n_Commit"
+ ],
+ "n_backtracking_control__h6": [
+  "n_Col n_backtracking_control__h5",
+  "n_Col"
+ ],
+ "n_prune": [
+  "n_Prune"
+ ],
+ "n_backtracking_control__h8": [
+  "n_Col n_backtracking_control__h7",
+  "n_Col"
+ ],
+ "n_skip": [
+  "n_Skip"
+ ],
+ "n_backtracking_control__h10": [
+  "n_Col n_backtracking_control__h9",
+  "n_Col"
+ ],
+ "n_then": [
+  "n_Then"
+ ],
+ "n_backtracking_control__h12": [
+  "n_Col n_backtracking_control__h11",
+  "n_Col"
+ ],
+ "n_digits": [
+  "n_digit n_digits__h0",
+  "n_digit"
+ ],
+ "n_callout__h1": [
+  "n_any_token n_callout__h1",
+  "n_any_token"
+ ],
+ "n_callout__h2": [
+  "n_any_token n_callout__h2",
+  "n_any_token"
+ ],
+ "n_callout__h3": [
+  "n_any_token n_callout__h3",
+  "n_any_token"
+ ],
+ "n_callout__h4": [
+  "n_any_token n_callout__h4",
+  "n_any_token"
+ ],
+ "n_callout__h5": [
+  "n_any_token n_callout__h5",
+  "n_any_token"
+ ],
+ "n_callout__h6": [
+  "n_any_token n_callout__h6",
+  "n_any_token"
+ ],
+ "n_callout__h7": [
+  "n_any_token n_callout__h7",
+  "n_any_token"
+ ],
+ "n_callout__h8": [
+  "n_any_token n_callout__h8",
+  "n_any_token"
+ ],
+ "n_capture__h4": [
+  "n_Lt n_name n_Gt n_alternation",
+  "n_Lt n_name n_Gt",
+  "n_Quote n_name n_Quote n_alternation",
+  "n_Quote n_name n_Quote",
+  "'P<' n_name n_Gt n_alternation",
+  "'P<' n_name n_Gt",
+  "n_capture__h0 n_capture__h1 n_capture__h3 n_Col n_alternation",
+  "n_capture__h0 n_capture__h1 n_capture__h3 n_Col",
+  "n_capture__h0 n_capture__h1 n_Col n_alternation",
+  "n_capture__h0 n_capture__h1 n_Col",
+  "n_capture__h0 n_capture__h3 n_Col n_alternation",
+  "n_capture__h0 n_capture__h3 n_Col",
+  "n_capture__h0 n_Col n_alternation",
+  "n_capture__h0 n_Col",
+  "n_capture__h1 n_capture__h3 n_Col n_alternation",
+  "n_capture__h1 n_capture__h3 n_Col",
+  "n_capture__h1 n_Col n_alternation",
+  "n_capture__h1 n_Col",
+  "n_capture__h3 n_Col n_alternation",
+  "n_capture__h3 n_Col",
+  "n_Col n_alternation",
+  "n_Col",
+  "n_Pipe n_alternation",
+  "n_Pipe"
+ ],
+ "n_reference_argument__h1": [
+  "n_reference_argument__h0"
+ ],
+ "n_backreference__h1": [
+  "n_backreference__h0"
+ ],
+ "n_backreference__h2": [
+  "n_Blank n_backreference__h2",
+  "n_Blank"
+ ],
+ "n_backreference__h4": [
+  "n_backreference__h3"
+ ],
+ "n_backreference__h5": [
+  "n_Blank n_backreference__h5",
+  "n_Blank"
+ ],
+ "n_backreference__h6": [
+  "n_Blank n_backreference__h6",
+  "n_Blank"
+ ],
+ "n_backreference__h7": [
+  "n_Blank n_backreference__h7",
+  "n_Blank"
+ ],
+ "n_backreference__h8": [
+  "n_Blank n_backreference__h8",
+  "n_Blank"
+ ],
+ "n_backreference__h9": [
+  "n_Blank n_backreference__h9",
+  "n_Blank"
+ ],
+ "n_name__h0": [
+  "n_letter",
+  "n_UScore",
+  "n_builtin_identifier"
+ ],
+ "n_name__h2": [
+  "n_name__h1 n_name__h2",
+  "n_name__h1"
+ ],
+ "n_subroutine_reference__h1": [
+  "n_subroutine_reference__h0"
+ ],
+ "n_subroutine_reference__h3": [
+  "n_Comma n_reference_argument n_subroutine_reference__h3",
+  "n_Comma n_reference_argument"
+ ],
+ "n_subroutine_reference__h6": [
+  "n_subroutine_reference__h5"
+ ],
+ "n_subroutine_reference__h8": [
+  "n_subroutine_reference__h7"
+ ],
+ "n_conditional_pattern__h5": [
+  "n_conditional_pattern__h1 n_digits",
+  "n_digits",
+  "n_Lt n_name n_Gt",
+  "n_Quote n_name n_Quote",
+  "n_Ru n_conditional_pattern__h2",
+  "n_Ru",
+  "'R&' n_name",
+  "n_Version n_conditional_pattern__h3 n_Eq n_digits n_conditional_pattern__h4",
+  "n_Version n_conditional_pattern__h3 n_Eq n_digits",
+  "'VERSION=' n_digits n_conditional_pattern__h4",
+  "'VERSION=' n_digits",
+  "n_name"
+ ],
+ "n_comment__h0": [
+  "n_BSlash",
+  "n_Dollar",
+  "n_Dot",
+  "n_OBrack",
+  "n_Caret",
+  "n_Pipe",
+  "n_QMark",
+  "n_Star",
+  "n_Plus",
+  "n_OBrace",
+  "n_CBrace",
+  "n_OPar",
+  "n_CBrack",
+  "n_Comma",
+  "n_Dash",
+  "n_UScore",
+  "n_Eq",
+  "n_Amp",
+  "n_Lt",
+  "n_Gt",
+  "n_Quote",
+  "n_Col",
+  "n_Hash",
+  "n_Excl",
+  "n_DQuote",
+  "n_Percent",
+  "n_Slash",
+  "n_Semi",
+  "n_At",
+  "n_BQuote",
+  "n_Tilde",
+  "n_Au",
+  "n_Bu",
+  "n_Cu",
+  "n_Du",
+  "n_Eu",
+  "n_Fu",
+  "n_Gu",
+  "n_Hu",
+  "n_Iu",
+  "n_Ju",
+  "n_Ku",
+  "n_Lu",
+  "n_Mu",
+  "n_Nu",
+  "n_Ou",
+  "n_Pu",
+  "n_Qu",
+  "n_Ru",
+  "n_Su",
+  "n_Tu",
+  "n_Uu",
+  "n_Vu",
+  "n_Wu",
+  "n_Xu",
+  "n_Yu",
+  "n_Zu",
+  "n_Al",
+  "n_Bl",
+  "n_Cl",
+  "n_Dl",
+  "n_El",
+  "n_Fl",
+  "n_Gl",
+  "n_Hl",
+  "n_Il",
+  "n_Jl",
+  "n_Kl",
+  "n_Ll",
+  "n_Utf",
+  "n_Ucp",
+  "n_NoAutoPossess",
+  "n_NoStartOpt",
+  "n_NoJit",
+  "n_NoDotstarAnchor",
+  "n_Cr",
+  "n_Lf",
+  "n_Crlf",
+  "n_Anycrlf",
+  "n_Any",
+  "n_Nul",
+  "n_LimitMatch",
+  "n_LimitDepth",
+  "n_LimitHeap",
+  "n_LimitRecursion",
+  "n_BsrAnycrlf",
+  "n_BsrUnicode",
+  "n_Accept",
+  "n_Fail",
+  "n_Mark",
+  "n_Commit",
+  "n_Prune",
+  "n_Skip",
+  "n_Then",
+  "n_Error",
+  "n_Nothing",
+  "n_Notempty",
+  "n_NotemptyAtstart",
+  "n_Version",
+  "n_PositiveLookahead",
+  "n_Pla",
+  "n_NegativeLookahead",
+  "n_Nla",
+  "n_PositiveLookbehind",
+  "n_Plb",
+  "n_NegativeLookbehind",
+  "n_Nlb",
+  "n_NonAtomicPositiveLookahead",
+  "n_Napla",
+  "n_NonAtomicPositiveLookbehind",
+  "n_Naplb",
+  "n_ScriptRun",
+  "n_Sr",
+  "n_AtomicScriptRun",
+  "n_Asr",
+  "n_Atomic",
+  "n_ScanSubstring",
+  "n_Scs",
+  "n_BuiltinName",
+  "n_Ml",
+  "n_Nl",
+  "n_Ol",
+  "n_Pl",
+  "n_Ql",
+  "n_Rl",
+  "n_Sl",
+  "n_Tl",
+  "n_Ul",
+  "n_Vl",
+  "n_Wl",
+  "n_Xl",
+  "n_Yl",
+  "n_Zl",
+  "n_D0",
+  "n_D1",
+  "n_D2",
+  "n_D3",
+  "n_D4",
+  "n_D5",
+  "n_D6",
+  "n_D7",
+  "n_D8",
+  "n_D9",
+  "n_Blank",
+  "n_OTHER"
+ ],
+ "n_any_token": [
+  "n_any_token__h0",
+  "n_BSlash"
+ ],
+ "n_character__h1": [
+  "n_digit n_character__h0",
+  "n_digit"
+ ],
+ "n_octal_digit": [
+  "n_D0",
+  "n_D1",
+  "n_D2",
+  "n_D3",
+  "n_D4",
+  "n_D5",
+  "n_D6",
+  "n_D7"
+ ],
+ "n_character__h2": [
+  "n_octal_digit n_character__h2",
+  "n_octal_digit"
+ ],
+ "n_hex": [
+  "n_digit",
+  "n_Al",
+  "n_Bl",
+  "n_Cl",
+  "n_Dl",
+  "n_El",
+  "n_Fl",
+  "n_Au",
+  "n_Bu",
+  "n_Cu",
+  "n_Du",
+  "n_Eu",
+  "n_Fu"
+ ],
+ "n_character__h3": [
+  "n_hex"
+ ],
+ "n_character__h4": [
+  "n_hex n_character__h4",
+  "n_hex"
+ ],
+ "n_character__h5": [
+  "n_hex n_character__h5",
+  "n_hex"
+ ],
+ "n_character_type__h0": [
+  "n_Caret"
+ ],
+ "n_character_type__h1": [
+  "n_Eq n_name"
+ ],
+ "n_character_type__h2": [
+  "n_Amp"
+ ],
+ "n_character_type__h3": [
+  "n_Eq n_name"
+ ],
+ "n_character_type__h4": [
+  "n_Amp"
+ ],
+ "n_character_type__h5": [
+  "n_letter"
+ ],
+ "n_character_class_range": [
+  "n_character_class_range_atom n_Dash n_character_class_range_atom"
+ ],
+ "n_character_class_atom__h0": [
+  "n_Bl",
+  "n_Gl",
+  "n_Kl"
+ ],
+ "n_character_class_atom__h1": [
+  "n_BSlash",
+  "n_Dollar",
+  "n_Dot",
+  "n_OBrack",
+  "n_Caret",
+  "n_Pipe",
+  "n_QMark",
+  "n_Star",
+  "n_Plus",
+  "n_OBrace",
+  "n_CBrace",
+  "n_OPar",
+  "n_CPar",
+  "n_Comma",
+  "n_Dash",
+  "n_UScore",
+  "n_Eq",
+  "n_Amp",
+  "n_Lt",
+  "n_Gt",
+  "n_Quote",
+  "n_Col",
+  "n_Hash",
+  "n_Excl",
+  "n_DQuote",
+  "n_Percent",
+  "n_Slash",
+  "n_Semi",
+  "n_At",
+  "n_BQuote",
+  "n_Tilde",
+  "n_Au",
+  "n_Bu",
+  "n_Cu",
+  "n_Du",
+  "n_Eu",
+  "n_Fu",
+  "n_Gu",
+  "n_Hu",
+  "n_Iu",
+  "n_Ju",
+  "n_Ku",
+  "n_Lu",
+  "n_Mu",
+  "n_Nu",
+  "n_Ou",
+  "n_Pu",
+  "n_Qu",
+  "n_Ru",
+  "n_Su",
+  "n_Tu",
+  "n_Uu",
+  "n_Vu",
+  "n_Wu",
+  "n_Xu",
+  "n_Yu",
+  "n_Zu",
+  "n_Al",
+  "n_Bl",
+  "n_Cl",
+  "n_Dl",
+  "n_El",
+  "n_Fl",
+  "n_Gl",
+  "n_Hl",
+  "n_Il",
+  "n_Jl",
+  "n_Kl",
+  "n_Ll",
+  "n_Utf",
+  "n_Ucp",
+  "n_NoAutoPossess",
+  "n_NoStartOpt",
+  "n_NoJit",
+  "n_NoDotstarAnchor",
+  "n_Cr",
+  "n_Lf",
+  "n_Crlf",
+  "n_Anycrlf",
+  "n_Any",
+  "n_Nul",
+  "n_LimitMatch",
+  "n_LimitDepth",
+  "n_LimitHeap",
+  "n_LimitRecursion",
+  "n_BsrAnycrlf",
+  "n_BsrUnicode",
+  "n_Accept",
+  "n_Fail",
+  "n_Mark",
+  "n_Commit",
+  "n_Prune",
+  "n_Skip",
+  "n_Then",
+  "n_Error",
+  "n_Nothing",
+  "n_Notempty",
+  "n_NotemptyAtstart",
+  "n_Version",
+  "n_PositiveLookahead",
+  "n_Pla",
+  "n_NegativeLookahead",
+  "n_Nla",
+  "n_PositiveLookbehind",
+  "n_Plb",
+  "n_NegativeLookbehind",
+  "n_Nlb",
+  "n_NonAtomicPositiveLookahead",
+  "n_Napla",
+  "n_NonAtomicPositiveLookbehind",
+  "n_Naplb",
+  "n_ScriptRun",
+  "n_Sr",
+  "n_AtomicScriptRun",
+  "n_Asr",
+  "n_Atomic",
+  "n_ScanSubstring",
+  "n_Scs",
+  "n_BuiltinName",
+  "n_Ml",
+  "n_Nl",
+  "n_Ol",
+  "n_Pl",
+  "n_Ql",
+  "n_Rl",
+  "n_Sl",
+  "n_Tl",
+  "n_Ul",
+  "n_Vl",
+  "n_Wl",
+  "n_Xl",
+  "n_Yl",
+  "n_Zl",
+  "n_D0",
+  "n_D1",
+  "n_D2",
+  "n_D3",
+  "n_D4",
+  "n_D5",
+  "n_D6",
+  "n_D7",
+  "n_D8",
+  "n_D9",
+  "n_Blank",
+  "n_OTHER"
+ ],
+ "n_letters__h0": [
+  "n_letter",
+  "n_builtin_identifier"
+ ],
+ "n_letters__h1": [
+  "n_letters__h0 n_letters__h1",
+  "n_letters__h0"
+ ],
+ "n_quoting__h0": [
+  "n_any_token n_quoting__h0",
+  "n_any_token"
+ ],
+ "n_quoting__h1": [
+  "'\\E'"
+ ],
+ "n_Plus": [
+  "'+'"
+ ],
+ "n_quantifier__h1": [
+  "n_Plus",
+  "n_QMark"
+ ],
+ "n_quantifier__h4": [
+  "n_Blank n_quantifier__h4",
+  "n_Blank"
+ ],
+ "n_quantifier__h8": [
+  "n_Comma n_quantifier__h5 n_quantifier__h6 n_quantifier__h7",
+  "n_Comma n_quantifier__h5 n_quantifier__h6",
+  "n_Comma n_quantifier__h5 n_quantifier__h7",
+  "n_Comma n_quantifier__h5",
+  "n_Comma n_quantifier__h6 n_quantifier__h7",
+  "n_Comma n_quantifier__h6",
+  "n_Comma n_quantifier__h7",
+  "n_Comma"
+ ],
+ "n_quantifier__h9": [
+  "n_Blank n_quantifier__h9",
+  "n_Blank"
+ ],
+ "n_quantifier__h10": [
+  "n_Blank n_quantifier__h10",
+  "n_Blank"
+ ],
+ "n_quantifier__h12": [
+  "n_Plus",
+  "n_QMark"
+ ],
+ "n_extended_character_class_item__h0": [
+  "n_extended_character_class_item n_extended_character_class_item__h0",
+  "n_extended_character_class_item"
+ ],
+ "n_utf": [
+  "n_Utf"
+ ],
+ "n_option_setting__h0": [
+  "n_D8"
+ ],
+ "n_ucp": [
+  "n_Ucp"
+ ],
+ "n_no_auto_possess": [
+  "n_NoAutoPossess"
+ ],
+ "n_no_start_opt": [
+  "n_NoStartOpt"
+ ],
+ "n_no_jit": [
+  "n_NoJit"
+ ],
+ "n_no_dotstar_anchor": [
+  "n_NoDotstarAnchor"
+ ],
+ "n_newline_conventions": [
+  "n_cr",
+  "n_lf",
+  "n_crlf",
+  "n_anycrlf",
+  "n_any",
+  "n_nul"
+ ],
+ "n_limit_match": [
+  "n_LimitMatch"
+ ],
+ "n_limit_depth": [
+  "n_LimitDepth"
+ ],
+ "n_limit_heap": [
+  "n_LimitHeap"
+ ],
+ "n_limit_recursion": [
+  "n_LimitRecursion"
+ ],
+ "n_bsr_anycrlf": [
+  "n_BsrAnycrlf"
+ ],
+ "n_bsr_unicode": [
+  "n_BsrUnicode"
+ ],
+ "n_option_setting_flag": [
+  "n_Il",
+  "n_Ju",
+  "n_Ml",
+  "n_Nl",
+  "n_Sl",
+  "n_Uu",
+  "n_Xl"
+ ],
+ "n_option_setting__h4": [
+  "n_option_setting_flag n_option_setting__h4",
+  "n_option_setting_flag"
+ ],
+ "n_backtracking_control__h0": [
+  "n_verb_name"
+ ],
+ "n_backtracking_control__h2": [
+  "n_verb_name"
+ ],
+ "n_mark": [
+  "n_Mark"
+ ],
+ "n_verb_name__h0": [
+  "n_BSlash",
+  "n_Dollar",
+  "n_Dot",
+  "n_OBrack",
+  "n_Caret",
+  "n_Pipe",
+  "n_QMark",
+  "n_Star",
+  "n_Plus",
+  "n_OBrace",
+  "n_CBrace",
+  "n_OPar",
+  "n_CBrack",
+  "n_Comma",
+  "n_Dash",
+  "n_UScore",
+  "n_Eq",
+  "n_Amp",
+  "n_Lt",
+  "n_Gt",
+  "n_Quote",
+  "n_Col",
+  "n_Hash",
+  "n_Excl",
+  "n_DQuote",
+  "n_Percent",
+  "n_Slash",
+  "n_Semi",
+  "n_At",
+  "n_BQuote",
+  "n_Tilde",
+  "n_Au",
+  "n_Bu",
+  "n_Cu",
+  "n_Du",
+  "n_Eu",
+  "n_Fu",
+  "n_Gu",
+  "n_Hu",
+  "n_Iu",
+  "n_Ju",
+  "n_Ku",
+  "n_Lu",
+  "n_Mu",
+  "n_Nu",
+  "n_Ou",
+  "n_Pu",
+  "n_Qu",
+  "n_Ru",
+  "n_Su",
+  "n_Tu",
+  "n_Uu",
+  "n_Vu",
+  "n_Wu",
+  "n_Xu",
+  "n_Yu",
+  "n_Zu",
+  "n_Al",
+  "n_Bl",
+  "n_Cl",
+  "n_Dl",
+  "n_El",
+  "n_Fl",
+  "n_Gl",
+  "n_Hl",
+  "n_Il",
+  "n_Jl",
+  "n_Kl",
+  "n_Ll",
+  "n_Utf",
+  "n_Ucp",
+  "n_NoAutoPossess",
+  "n_NoStartOpt",
+  "n_NoJit",
+  "n_NoDotstarAnchor",
+  "n_Cr",
+  "n_Lf",
+  "n_Crlf",
+  "n_Anycrlf",
+  "n_Any",
+  "n_Nul",
+  "n_LimitMatch",
+  "n_LimitDepth",
+  "n_LimitHeap",
+  "n_LimitRecursion",
+  "n_BsrAnycrlf",
+  "n_BsrUnicode",
+  "n_Accept",
+  "n_Fail",
+  "n_Mark",
+  "n_Commit",
+  "n_Prune",
+  "n_Skip",
+  "n_Then",
+  "n_Error",
+  "n_Nothing",
+  "n_Notempty",
+  "n_NotemptyAtstart",
+  "n_Version",
+  "n_PositiveLookahead",
+  "n_Pla",
+  "n_NegativeLookahead",
+  "n_Nla",
+  "n_PositiveLookbehind",
+  "n_Plb",
+  "n_NegativeLookbehind",
+  "n_Nlb",
+  "n_NonAtomicPositiveLookahead",
+  "n_Napla",
+  "n_NonAtomicPositiveLookbehind",
+  "n_Naplb",
+  "n_ScriptRun",
+  "n_Sr",
+  "n_AtomicScriptRun",
+  "n_Asr",
+  "n_Atomic",
+  "n_ScanSubstring",
+  "n_Scs",
+  "n_BuiltinName",
+  "n_Ml",
+  "n_Nl",
+  "n_Ol",
+  "n_Pl",
+  "n_Ql",
+  "n_Rl",
+  "n_Sl",
+  "n_Tl",
+  "n_Ul",
+  "n_Vl",
+  "n_Wl",
+  "n_Xl",
+  "n_Yl",
+  "n_Zl",
+  "n_D0",
+  "n_D1",
+  "n_D2",
+  "n_D3",
+  "n_D4",
+  "n_D5",
+  "n_D6",
+  "n_D7",
+  "n_D8",
+  "n_D9",
+  "n_Blank",
+  "n_OTHER"
+ ],
+ "n_verb_name__h1": [
+  "n_verb_name__h0 n_verb_name__h1",
+  "n_verb_name__h0"
+ ],
+ "n_backtracking_control__h5": [
+  "n_verb_name"
+ ],
+ "n_backtracking_control__h7": [
+  "n_verb_name"
+ ],
+ "n_backtracking_control__h9": [
+  "n_verb_name"
+ ],
+ "n_backtracking_control__h11": [
+  "n_verb_name"
+ ],
+ "n_digits__h0": [
+  "n_digit n_digits__h0",
+  "n_digit"
+ ],
+ "n_capture__h0": [
+  "n_Caret"
+ ],
+ "n_capture__h1": [
+  "n_option_setting_flag n_capture__h1",
+  "n_option_setting_flag"
+ ],
+ "n_capture__h3": [
+  "n_Dash n_capture__h2",
+  "n_Dash"
+ ],
+ "n_reference_argument__h0": [
+  "n_Plus",
+  "n_Dash"
+ ],
+ "n_backreference__h0": [
+  "n_Plus",
+  "n_Dash"
+ ],
+ "n_backreference__h3": [
+  "n_Plus",
+  "n_Dash"
+ ],
+ "n_name__h1": [
+  "n_letter",
+  "n_UScore",
+  "n_digit",
+  "n_builtin_identifier"
+ ],
+ "n_subroutine_reference__h0": [
+  "n_Plus",
+  "n_Dash"
+ ],
+ "n_subroutine_reference__h5": [
+  "n_Plus",
+  "n_Dash"
+ ],
+ "n_subroutine_reference__h7": [
+  "n_Plus",
+  "n_Dash"
+ ],
+ "n_conditional_pattern__h1": [
+  "n_conditional_pattern__h0"
+ ],
+ "n_conditional_pattern__h2": [
+  "n_digits"
+ ],
+ "n_conditional_pattern__h3": [
+  "n_Gt"
+ ],
+ "n_conditional_pattern__h4": [
+  "n_Dot n_digits"
+ ],
+ "n_any_token__h0": [
+  "n_BSlash",
+  "n_Dollar",
+  "n_Dot",
+  "n_OBrack",
+  "n_Caret",
+  "n_Pipe",
+  "n_QMark",
+  "n_Star",
+  "n_Plus",
+  "n_OBrace",
+  "n_CBrace",
+  "n_OPar",
+  "n_CPar",
+  "n_CBrack",
+  "n_Comma",
+  "n_Dash",
+  "n_UScore",
+  "n_Eq",
+  "n_Amp",
+  "n_Lt",
+  "n_Gt",
+  "n_Quote",
+  "n_Col",
+  "n_Hash",
+  "n_Excl",
+  "n_DQuote",
+  "n_Percent",
+  "n_Slash",
+  "n_Semi",
+  "n_At",
+  "n_BQuote",
+  "n_Tilde",
+  "n_Au",
+  "n_Bu",
+  "n_Cu",
+  "n_Du",
+  "n_Eu",
+  "n_Fu",
+  "n_Gu",
+  "n_Hu",
+  "n_Iu",
+  "n_Ju",
+  "n_Ku",
+  "n_Lu",
+  "n_Mu",
+  "n_Nu",
+  "n_Ou",
+  "n_Pu",
+  "n_Qu",
+  "n_Ru",
+  "n_Su",
+  "n_Tu",
+  "n_Uu",
+  "n_Vu",
+  "n_Wu",
+  "n_Xu",
+  "n_Yu",
+  "n_Zu",
+  "n_Al",
+  "n_Bl",
+  "n_Cl",
+  "n_Dl",
+  "n_El",
+  "n_Fl",
+  "n_Gl",
+  "n_Hl",
+  "n_Il",
+  "n_Jl",
+  "n_Kl",
+  "n_Ll",
+  "n_Utf",
+  "n_Ucp",
+  "n_NoAutoPossess",
+  "n_NoStartOpt",
+  "n_NoJit",
+  "n_NoDotstarAnchor",
+  "n_Cr",
+  "n_Lf",
+  "n_Crlf",
+  "n_Anycrlf",
+  "n_Any",
+  "n_Nul",
+  "n_LimitMatch",
+  "n_LimitDepth",
+  "n_LimitHeap",
+  "n_LimitRecursion",
+  "n_BsrAnycrlf",
+  "n_BsrUnicode",
+  "n_Accept",
+  "n_Fail",
+  "n_Mark",
+  "n_Commit",
+  "n_Prune",
+  "n_Skip",
+  "n_Then",
+  "n_Error",
+  "n_Nothing",
+  "n_Notempty",
+  "n_NotemptyAtstart",
+  "n_Version",
+  "n_PositiveLookahead",
+  "n_Pla",
+  "n_NegativeLookahead",
+  "n_Nla",
+  "n_PositiveLookbehind",
+  "n_Plb",
+  "n_NegativeLookbehind",
+  "n_Nlb",
+  "n_NonAtomicPositiveLookahead",
+  "n_Napla",
+  "n_NonAtomicPositiveLookbehind",
+  "n_Naplb",
+  "n_ScriptRun",
+  "n_Sr",
+  "n_AtomicScriptRun",
+  "n_Asr",
+  "n_Atomic",
+  "n_ScanSubstring",
+  "n_Scs",
+  "n_BuiltinName",
+  "n_Ml",
+  "n_Nl",
+  "n_Ol",
+  "n_Pl",
+  "n_Ql",
+  "n_Rl",
+  "n_Sl",
+  "n_Tl",
+  "n_Ul",
+  "n_Vl",
+  "n_Wl",
+  "n_Xl",
+  "n_Yl",
+  "n_Zl",
+  "n_D0",
+  "n_D1",
+  "n_D2",
+  "n_D3",
+  "n_D4",
+  "n_D5",
+  "n_D6",
+  "n_D7",
+  "n_D8",
+  "n_D9",
+  "n_Blank",
+  "n_OTHER"
+ ],
+ "n_character__h0": [
+  "n_digit"
+ ],
+ "n_character_class_range_atom": [
+  "n_character",
+  "n_quoting",
+  "n_character_class_range_atom__h0"
+ ],
+ "n_quantifier__h5": [
+  "n_Blank n_quantifier__h5",
+  "n_Blank"
+ ],
+ "n_quantifier__h6": [
+  "n_digits"
+ ],
+ "n_quantifier__h7": [
+  "n_Blank n_quantifier__h7",
+  "n_Blank"
+ ],
+ "n_cr": [
+  "n_Cr"
+ ],
+ "n_lf": [
+  "n_Lf"
+ ],
+ "n_crlf": [
+  "n_Crlf"
+ ],
+ "n_anycrlf": [
+  "n_Anycrlf"
+ ],
+ "n_any": [
+  "n_Any"
+ ],
+ "n_nul": [
+  "n_Nul"
+ ],
+ "n_capture__h2": [
+  "n_option_setting_flag n_capture__h2",
+  "n_option_setting_flag"
+ ],
+ "n_conditional_pattern__h0": [
+  "n_Plus",
+  "n_Dash"
+ ],
+ "n_character_class_range_atom__h0": [
+  "n_BSlash",
+  "n_Dollar",
+  "n_Dot",
+  "n_OBrack",
+  "n_Caret",
+  "n_Pipe",
+  "n_QMark",
+  "n_Star",
+  "n_Plus",
+  "n_OBrace",
+  "n_CBrace",
+  "n_OPar",
+  "n_CPar",
+  "n_Comma",
+  "n_Dash",
+  "n_UScore",
+  "n_Eq",
+  "n_Amp",
+  "n_Lt",
+  "n_Gt",
+  "n_Quote",
+  "n_Col",
+  "n_Hash",
+  "n_Excl",
+  "n_DQuote",
+  "n_Percent",
+  "n_Slash",
+  "n_Semi",
+  "n_At",
+  "n_BQuote",
+  "n_Tilde",
+  "n_Au",
+  "n_Bu",
+  "n_Cu",
+  "n_Du",
+  "n_Eu",
+  "n_Fu",
+  "n_Gu",
+  "n_Hu",
+  "n_Iu",
+  "n_Ju",
+  "n_Ku",
+  "n_Lu",
+  "n_Mu",
+  "n_Nu",
+  "n_Ou",
+  "n_Pu",
+  "n_Qu",
+  "n_Ru",
+  "n_Su",
+  "n_Tu",
+  "n_Uu",
+  "n_Vu",
+  "n_Wu",
+  "n_Xu",
+  "n_Yu",
+  "n_Zu",
+  "n_Al",
+  "n_Bl",
+  "n_Cl",
+  "n_Dl",
+  "n_El",
+  "n_Fl",
+  "n_Gl",
+  "n_Hl",
+  "n_Il",
+  "n_Jl",
+  "n_Kl",
+  "n_Ll",
+  "n_Utf",
+  "n_Ucp",
+  "n_NoAutoPossess",
+  "n_NoStartOpt",
+  "n_NoJit",
+  "n_NoDotstarAnchor",
+  "n_Cr",
+  "n_Lf",
+  "n_Crlf",
+  "n_Anycrlf",
+  "n_Any",
+  "n_Nul",
+  "n_LimitMatch",
+  "n_LimitDepth",
+  "n_LimitHeap",
+  "n_LimitRecursion",
+  "n_BsrAnycrlf",
+  "n_BsrUnicode",
+  "n_Accept",
+  "n_Fail",
+  "n_Mark",
+  "n_Commit",
+  "n_Prune",
+  "n_Skip",
+  "n_Then",
+  "n_Error",
+  "n_Nothing",
+  "n_Notempty",
+  "n_NotemptyAtstart",
+  "n_Version",
+  "n_PositiveLookahead",
+  "n_Pla",
+  "n_NegativeLookahead",
+  "n_Nla",
+  "n_PositiveLookbehind",
+  "n_Plb",
+  "n_NegativeLookbehind",
+  "n_Nlb",
+  "n_NonAtomicPositiveLookahead",
+  "n_Napla",
+  "n_NonAtomicPositiveLookbehind",
+  "n_Naplb",
+  "n_ScriptRun",
+  "n_Sr",
+  "n_AtomicScriptRun",
+  "n_Asr",
+  "n_Atomic",
+  "n_ScanSubstring",
+  "n_Scs",
+  "n_BuiltinName",
+  "n_Ml",
+  "n_Nl",
+  "n_Ol",
+  "n_Pl",
+  "n_Ql",
+  "n_Rl",
+  "n_Sl",
+  "n_Tl",
+  "n_Ul",
+  "n_Vl",
+  "n_Wl",
+  "n_Xl",
+  "n_Yl",
+  "n_Zl",
+  "n_D0",
+  "n_D1",
+  "n_D2",
+  "n_D3",
+  "n_D4",
+  "n_D5",
+  "n_D6",
+  "n_D7",
+  "n_D8",
+  "n_D9",
+  "n_Blank",
+  "n_OTHER"
+ ]
+}
