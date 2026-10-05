@@ -197,6 +197,7 @@ def process_snapshot_coverage(
                 container_name=f'fm-{run_id}-cov-{tick_idx}-{fuzzer}-{benchmark}-{fuzz_target}-campaign',
                 measurement_context=coverage_measurement_context(
                     batches=campaign_batches,
+                    input_mode=case.fuzz_target.input_mode,
                     image=case.images.coverage,
                     snapshot_tick=tick_idx,
                     repetitions=len(profile_inputs),
@@ -274,6 +275,7 @@ def merge_trial_coverage_outputs(
         trial_key=trial_config.trial_key,
         measurement_context=coverage_measurement_context(
             batches=batches,
+            input_mode=trial_config.fuzz_target.input_mode,
             image=trial_config.case.images.coverage,
             snapshot_tick=snapshot.tick_idx,
             repetitions=1,

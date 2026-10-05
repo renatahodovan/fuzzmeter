@@ -211,6 +211,7 @@ def _merge_seed_baseline(
         container_name=f'{container_prefix}-merge',
         measurement_context=coverage_measurement_context(
             batches=batches,
+            input_mode=case.fuzz_target.input_mode,
             image=case.images.coverage,
             snapshot_tick=SEED_BASELINE_IDX,
             repetitions=1,

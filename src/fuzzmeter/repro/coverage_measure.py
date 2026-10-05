@@ -372,18 +372,22 @@ def _merge_coverage_outputs_once(
 def coverage_measurement_context(
     *,
     batches: list[CoverageBatch],
+    input_mode: str,
     image: str,
     snapshot_tick: int,
     repetitions: int,
 ) -> dict[str, Any]:
-    '''Summarize replay semantics and diagnostics for persisted provenance.'''
+    '''Summarize replay semantics and diagnostics for persisted provenance.
+
+    The measurement mode follows from how the fuzz target takes its inputs, not from the
+    batches, because a measurement without new inputs has none.
+    '''
 
     status_counts = dict.fromkeys(('ok', 'timeout', 'failed', 'missing_profraw'), 0)
     for batch in batches:
         payload = _load_json(batch.diagnostics_dir / 'out' / 'input_exec_diagnostics.json')
         for status, count in (payload.get('status_counts') or {}).items():
             status_counts[str(status)] = status_counts.get(str(status), 0) + int(count)
-    input_mode = batches[0].input_mode if batches else 'unknown'
     batched = input_mode == 'in_process'
     lost_profiles = 0
     if batched:

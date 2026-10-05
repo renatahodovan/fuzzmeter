@@ -400,6 +400,7 @@ class CoverageMeasureTest(unittest.TestCase):
 
             context = coverage_measurement_context(
                 batches=[batch],
+                input_mode=batch.input_mode,
                 image=batch.image,
                 snapshot_tick=7,
                 repetitions=3,
@@ -412,6 +413,18 @@ class CoverageMeasureTest(unittest.TestCase):
         self.assertEqual(1, context['inputs']['status_counts']['failed'])
         self.assertEqual(3, context['inputs']['profiles_lost_to_batch_mate_crash'])
         self.assertEqual(3, context['repetitions']['n'])
+
+    def test_measurement_context_without_new_inputs_keeps_the_target_input_mode(self) -> None:
+        context = coverage_measurement_context(
+            batches=[],
+            input_mode='in_process',
+            image='coverage-image@sha256:abc',
+            snapshot_tick=7,
+            repetitions=1,
+        )
+
+        self.assertEqual('batched-stateful', context['measurement']['mode'])
+        self.assertEqual(0, context['measurement']['artificial_restarts'])
 
     def test_carried_coverage_set_embeds_original_source_and_freshness(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
