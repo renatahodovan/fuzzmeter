@@ -1,0 +1,134 @@
+benchmark: mruby
+fuzz_targets:
+  # The grammar (grammarinator/Ruby.g4) is a generative grammar of the language mruby
+  # accepts. The fuzzers parse the seeds with it and generate from its generation variant
+  # (grammarinator/generate/Ruby.g4), in which a program is not empty. The grammar skips its
+  # whitespace, so the serializer (grammarinator/RubySerializer.hpp) separates the tokens by
+  # spaces, except where Ruby reads the space differently (`foo(1)` is a call, `foo (1)` is not).
+  # The Ruby subset of ATNwalk, adopted from Nautilus, is ATNwalk's native grammar. The BNF fuzzers
+  # cannot serialize, so they put a space before the tokens except the ones listed in ANTLR_SPACES.
+  mruby_fuzzer:
+    input_mode: in_process
+    timeout_s: 1
+    dictionary: mruby.dict
+    fuzzers:
+      afl_grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: program
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/Ruby.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/generate/Ruby.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/RubySerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/RubyConfig.hpp
+        runtime:
+          env:
+            GRAFL_MAX_DEPTH: 100
+            GRAFL_MAX_TOKENS: 667
+      libfuzzer_grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: program
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/Ruby.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/generate/Ruby.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/RubySerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/RubyConfig.hpp
+        runtime:
+          args:
+            - -ignore_remaining_args=1
+            - -max_depth=100
+            - -max_tokens=667
+      grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: program
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/Ruby.g4
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/generate/Ruby.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/RubySerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/RubyConfig.hpp
+        runtime:
+          args:
+            - --max-depth=100
+            - --max-tokens=667
+      grammar_mutator:
+        build:
+          env:
+            ANTLR_RULE: program
+            # The BNF fuzzers put a space before every token but these, which Ruby reads differently
+            # when a space precedes them: `foo(1)` is a call, `foo [1]` and `foo (1)` are not. The
+            # after: tokens are followed by no space, as RubySerializer.hpp writes them: `foo -1`
+            # passes -1, `foo - 1` subtracts.
+            ANTLR_SPACES: &tight
+              - COMMA
+              - RPAREN
+              - RBRACK
+              - SEMICOLON
+              - LPAREN
+              - DOT
+              - SAFE_DOT
+              - COLON2
+              - AT
+              - NL
+              - callSuffix.LBRACK
+              - receiverSuffix.LBRACK
+              - assignable.LBRACK
+              - pattern.LBRACK
+              - methodName.=
+              - operatorMethod.=
+              - after:LPAREN
+              - after:CMD_LPAREN
+              - after:LBRACK
+              - after:CMD_LBRACK
+              - after:DOT
+              - after:SAFE_DOT
+              - after:COLON2
+              - after:CMD_MINUS
+              - after:CMD_PLUS
+              - after:CMD_STAR
+              - after:CMD_DSTAR
+              - after:CMD_AMP
+              - after:CMD_COLON2
+              - after:CMD_DOT2
+              - after:CMD_DOT3
+              - after:!
+              - after:~
+            ANTLR_GRAMMARS:
+              - grammarinator/generate/Ruby.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/Ruby.g4
+            GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/ruby.json
+      gramatron:
+        build:
+          env:
+            GRAMATRON_NATIVE_GRAMMAR: /afl/custom_mutators/gramatron/grammars/ruby/source_automata.json
+      atnwalk:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_SPACES: *tight
+            ANTLR_GRAMMARS:
+              - grammarinator/generate/Ruby.g4
+            ATNWALK_NATIVE_GRAMMAR: /atnwalk-grammars/antlr4/Ruby.g4
+      nautilus:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_SPACES: *tight
+            ANTLR_GRAMMARS:
+              - grammarinator/generate/Ruby.g4
+            NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/ruby_custom.py
+      libafl_nautilus:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_SPACES: *tight
+            ANTLR_GRAMMARS:
+              - grammarinator/generate/Ruby.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/Ruby.g4
+            LIBAFL_NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/ruby_custom.py

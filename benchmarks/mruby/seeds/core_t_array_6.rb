@@ -1,0 +1,10 @@
+def assert(*a)
+  yield
+end
+def _check(*a)
+  yield if block_given?
+end
+alias assert_equal _check
+assert('Array#<<', '15.2.12.5.3') do
+  assert_equal([1, 1], [1].<<(1))
+end

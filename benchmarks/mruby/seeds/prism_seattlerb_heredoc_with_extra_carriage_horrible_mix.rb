@@ -1,0 +1,3 @@
+<<'eot'
+body
+eot

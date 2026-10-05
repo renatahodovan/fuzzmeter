@@ -3,6 +3,7 @@ allowed_fuzz_targets:
   - quickjs:fuzz_eval
   - libxml2:xml_plain
   - pcre2:pattern
+  - mruby:mruby_fuzzer
   - sqlite3:sqlite
   - jsoncpp:jsoncpp
   - lua:fuzz_lua
