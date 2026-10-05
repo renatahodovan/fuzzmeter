@@ -4,3 +4,84 @@ fuzz_targets:
     input_mode: in_process
     timeout_s: 1
     dictionary: fuzz.dict
+    fuzzers:
+      afl_grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: program
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/JavaScriptParser.g4
+              - grammarinator/JavaScriptLexerBase.py
+              - grammarinator/JavaScriptParserBase.py
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/JavaScriptSerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/QuickjsConfig.hpp
+      libfuzzer_grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: program
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/JavaScriptParser.g4
+              - grammarinator/JavaScriptLexerBase.py
+              - grammarinator/JavaScriptParserBase.py
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/JavaScriptSerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/QuickjsConfig.hpp
+      grammarinator:
+        build:
+          env:
+            GRAMMARINATOR_RULE: program
+            GRAMMARINATOR_PARSER_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/JavaScriptParser.g4
+              - grammarinator/JavaScriptLexerBase.py
+              - grammarinator/JavaScriptParserBase.py
+            GRAMMARINATOR_GENERATOR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            GRAMMARINATOR_SERIALIZER: grammarinator/JavaScriptSerializer.hpp
+            GRAMMARINATOR_CONFIG: grammarinator/QuickjsConfig.hpp
+      grammar_mutator:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/javascript.json
+      gramatron:
+        # The converted grammar has no Gramatron automaton: Gramatron's GNF conversion runs
+        # out of memory on it, so only the native variant can be built.
+        build:
+          env:
+            GRAMATRON_NATIVE_GRAMMAR: /afl/custom_mutators/gramatron/grammars/js/source_automata.json
+      atnwalk:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            ATNWALK_NATIVE_GRAMMAR: /atnwalk-grammars/antlr4/JavaScript.g4
+      nautilus:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/javascript_new.py
+      libafl_nautilus:
+        build:
+          env:
+            ANTLR_RULE: program
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/generate/JavaScriptParser.g4
+            LIBAFL_NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/javascript_new.py

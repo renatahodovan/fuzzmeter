@@ -17,5 +17,6 @@ WORKDIR ${SRC}/quickjs
 
 COPY build.sh "${SRC}/"
 COPY benchmark.yaml /benchmark.yaml
+COPY grammarinator/ $SRC/grammarinator
 
 RUN sed -i -e '/qjs\$(EXE) tests\/test_worker.js/d' Makefile
