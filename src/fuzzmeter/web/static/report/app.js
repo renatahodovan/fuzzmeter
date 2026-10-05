@@ -111,19 +111,32 @@ function buildSummaryRows(data) {
   rankingsBody.textContent = '';
   const scope = byId('rankingScope');
   const unranked = data.summary?.unranked_targets || [];
+  const unrankedFuzzers = data.summary?.unranked_fuzzers || [];
   scope.textContent = '';
-  scope.hidden = !unranked.length;
-  if (unranked.length) {
+  scope.hidden = !unranked.length && !unrankedFuzzers.length;
+  if (!scope.hidden) {
     const rankedCount = (data.summary?.ranked_target_keys || []).length;
+    const fuzzerCount = (data.summary?.rankings || []).length;
     scope.append(
-      `Ranked on ${rankedCount} of ${rankedCount + unranked.length} visible targets that every visible fuzzer ran. Not ranked: `,
+      `Ranked ${fuzzerCount} of ${fuzzerCount + unrankedFuzzers.length} visible fuzzers on the ${rankedCount} of `
+      + `${rankedCount + unranked.length} visible targets that all of them ran.`,
     );
-    unranked.forEach((target, index) => {
-      const link = el('a', null, target.key);
-      link.href = `#t-${sanitizeId(target.key)}`;
-      scope.append(index ? ', ' : '', link, ` (not run by ${target.missing.join(', ')})`);
-    });
-    scope.append('.');
+    if (unrankedFuzzers.length) {
+      scope.append(' Fuzzers not ranked: ');
+      unrankedFuzzers.forEach((entry, index) => {
+        scope.append(index ? ', ' : '', `${entry.fuzzer} (did not run ${entry.missing.join(', ')})`);
+      });
+      scope.append('.');
+    }
+    if (unranked.length) {
+      scope.append(' Targets not ranked: ');
+      unranked.forEach((target, index) => {
+        const link = el('a', null, target.key);
+        link.href = `#t-${sanitizeId(target.key)}`;
+        scope.append(index ? ', ' : '', link, ` (not run by ${target.missing.join(', ')})`);
+      });
+      scope.append('.');
+    }
   }
   const showPairwiseColumns = syncPairwiseRankingColumns(data);
 
@@ -228,9 +241,10 @@ function buildWinnerCards(data) {
 
   const rankingRows = data.summary?.rankings || [];
   const rankedKeys = new Set(data.summary?.ranked_target_keys || []);
+  const rankedFuzzers = new Set(rankingRows.map((row) => row.fuzzer));
   const execRows = summarizeTargetMetric(
     (data.targets || []).filter((target) => rankedKeys.has(target.key)),
-    (entry) => entry.final?.execs_per_sec_median,
+    (entry) => (rankedFuzzers.has(entry.fuzzer) ? entry.final?.execs_per_sec_median : null),
   );
   const relCovRows = rankingRows.map((row) => ({ fuzzer: row.fuzzer, value: row.relcov_score }));
   const exclusiveCoverageRows = rankingRows.map((row) => ({

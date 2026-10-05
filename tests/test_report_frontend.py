@@ -306,6 +306,30 @@ class ReportFrontendTest(unittest.TestCase):
             ], 'any');
             assert.deepEqual(disjoint.rankings, []);
 
+            // A fuzzer that missed a target is left out when that keeps more fuzzer-target pairs.
+            const gamma = { ...enriched.fuzzers[1], fuzzer: 'gamma', final: { ...enriched.fuzzers[1].final, regions_pct_median: 100.0 } };
+            const wide = computeSummary([
+              { ...enriched, key: 'bench:t1', fuzzers: [...enriched.fuzzers, gamma] },
+              { ...enriched, key: 'bench:t2' },
+              { ...enriched, key: 'bench:t3' },
+            ], 'any');
+            assert.deepEqual(wide.ranked_target_keys, ['bench:t1', 'bench:t2', 'bench:t3']);
+            assert.deepEqual(wide.unranked_targets, []);
+            assert.deepEqual(wide.unranked_fuzzers, [{ fuzzer: 'gamma', missing: ['bench:t2', 'bench:t3'] }]);
+            assert.deepEqual(wide.rankings.map((row) => row.fuzzer), ['alpha', 'beta']);
+            // Coverage scores are relative to the best ranked fuzzer.
+            assert.equal(wide.rankings[0].coverage_score, 100);
+
+            // Dropping targets one by one finds the target all fuzzers ran.
+            const delta = { ...enriched.fuzzers[1], fuzzer: 'delta' };
+            const narrow = computeSummary([
+              { ...enriched, key: 'bench:t1', fuzzers: [...enriched.fuzzers, delta] },
+              { ...enriched, key: 'bench:t2', fuzzers: [enriched.fuzzers[0]] },
+              { ...enriched, key: 'bench:t3', fuzzers: [enriched.fuzzers[1]] },
+            ], 'any');
+            assert.deepEqual(narrow.ranked_target_keys, ['bench:t1']);
+            assert.deepEqual(narrow.rankings.map((row) => row.fuzzer), ['alpha', 'beta', 'delta']);
+
             // A missing value stays missing instead of scoring as zero.
             const betaMissing = { ...enriched.fuzzers[1], final: { ...enriched.fuzzers[1].final, regions_pct_median: null, execs_done_median: null } };
             const missing = computeSummary([{ ...enriched, fuzzers: [enriched.fuzzers[0], betaMissing] }], 'any');

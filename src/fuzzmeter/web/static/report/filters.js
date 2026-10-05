@@ -191,13 +191,43 @@ function comparisonTotal(totals, fuzzer) {
   return { value: total.value, bound: total.bound };
 }
 
+/**
+ * Choose the targets and fuzzers to rank on.
+ *
+ * Averages and sums compare fuzzers only on targets that all of them ran. Dropping a
+ * target can let more fuzzers in, so the targets are dropped one at a time, always the
+ * one whose loss leaves the most fuzzer-target pairs, and the scope with the most pairs
+ * of at least two fuzzers wins, the one with more fuzzers, then more targets, on a tie.
+ * Without such a scope, the fuzzers that ran every target are ranked, if any.
+ */
+function rankingScope(targets, fuzzers, hasFuzzer) {
+  const scopeOf = (scopeTargets) => {
+    const scopeFuzzers = fuzzers.filter((fuzzer) => scopeTargets.every((target) => hasFuzzer(target, fuzzer)));
+    const pairs = scopeFuzzers.length > 1 ? scopeFuzzers.length * scopeTargets.length : 0;
+    return { rankedTargets: scopeTargets, rankedFuzzers: scopeFuzzers, key: [pairs, scopeFuzzers.length, scopeTargets.length] };
+  };
+  const better = (left, right) => {
+    const index = left.key.findIndex((value, position) => value !== right.key[position]);
+    return index >= 0 && left.key[index] > right.key[index];
+  };
+  let current = scopeOf(targets);
+  let best = current;
+  while (current.rankedTargets.length > 1) {
+    current = current.rankedTargets
+      .map((dropped) => scopeOf(current.rankedTargets.filter((target) => target !== dropped)))
+      .reduce((left, right) => (better(right, left) ? right : left));
+    if (current.key[0] > 0 && better(current, best)) best = current;
+  }
+  return best;
+}
+
 export function computeSummary(targets, comparisonMode = FM_APP.state.comparisonMode) {
   const fuzzers = Array.from(new Set(
     targets.flatMap((target) => (target.fuzzers || []).map((entry) => entry.fuzzer)),
   )).sort();
-  // Rank only on targets that every fuzzer ran, so averages and sums compare the same target set.
   const hasFuzzer = (target, fuzzer) => (target.fuzzers || []).some((entry) => entry.fuzzer === fuzzer);
-  const rankedTargets = targets.filter((target) => fuzzers.every((fuzzer) => hasFuzzer(target, fuzzer)));
+  const { rankedTargets, rankedFuzzers } = rankingScope(targets, fuzzers, hasFuzzer);
+  const ranked = new Set(rankedFuzzers);
   const scores = new Map(fuzzers.map((fuzzer) => [fuzzer, []]));
   const aucScores = new Map(fuzzers.map((fuzzer) => [fuzzer, []]));
   const relcovScores = new Map(fuzzers.map((fuzzer) => [fuzzer, []]));
@@ -213,17 +243,18 @@ export function computeSummary(targets, comparisonMode = FM_APP.state.comparison
   ]));
   const execs = new Map(fuzzers.map((fuzzer) => [fuzzer, []]));
   rankedTargets.forEach((target) => {
-    const medians = (target.fuzzers || [])
+    const entries = (target.fuzzers || []).filter((entry) => ranked.has(entry.fuzzer));
+    const medians = entries
       .map((entry) => entry.final?.regions_pct_median)
       .filter((value) => isFiniteNumber(value))
       .map(Number);
-    const aucMedians = (target.fuzzers || [])
+    const aucMedians = entries
       .map((entry) => entry.final?.branches_cov_auc_norm_median)
       .filter((value) => isFiniteNumber(value))
       .map(Number);
     const best = medians.length ? Math.max(...medians) : null;
     const bestAuc = aucMedians.length ? Math.max(...aucMedians) : null;
-    (target.fuzzers || []).forEach((entry) => {
+    entries.forEach((entry) => {
       const medianValue = entry.final?.regions_pct_median;
       if (best != null && best > 0 && isFiniteNumber(medianValue)) {
         scores.get(entry.fuzzer)?.push(100 * Number(medianValue) / best);
@@ -254,7 +285,11 @@ export function computeSummary(targets, comparisonMode = FM_APP.state.comparison
     unranked_targets: targets
       .filter((target) => !rankedTargets.includes(target))
       .map((target) => ({ key: target.key, missing: fuzzers.filter((fuzzer) => !hasFuzzer(target, fuzzer)) })),
-    rankings: (rankedTargets.length ? fuzzers : []).map((fuzzer) => {
+    unranked_fuzzers: (rankedTargets.length ? fuzzers.filter((fuzzer) => !ranked.has(fuzzer)) : []).map((fuzzer) => ({
+      fuzzer,
+      missing: rankedTargets.filter((target) => !hasFuzzer(target, fuzzer)).map((target) => target.key),
+    })),
+    rankings: (rankedTargets.length ? rankedFuzzers : []).map((fuzzer) => {
       const coverageExclusive = comparisonTotal(exclusiveCoverage, fuzzer);
       const bugExclusive = comparisonTotal(exclusiveBugs, fuzzer);
       return {
