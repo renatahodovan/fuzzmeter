@@ -515,6 +515,30 @@ fuzz_targets:
         self.assertEqual({'variant': ['variant', 'base', 'grand']}, candidates)
         self.assertEqual({'variant': 'base'}, bases)
 
+    def test_reporting_candidates_follow_the_parents_of_a_configured_fuzzer(self) -> None:
+        """Verify that a campaign entry configuring a fuzzer keeps the fuzzer's parents as candidates."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'grand', '')
+            _write_fuzzer(root, 'base', 'parent: grand\n')
+            _write_benchmark(root, 'jerryscript', 'jerry')
+
+            config = _load_campaign_config(
+                root,
+                '''
+fuzzers:
+  - id: base
+    allowed_fuzz_targets:
+      - jerryscript:jerry
+fuzz_targets:
+  - jerryscript:jerry
+''',
+            )
+            config.write_run_config(root)
+            candidates, _ = read_run_config(root)
+
+        self.assertEqual({'base': ['base', 'grand']}, candidates)
+
     def test_target_timeout_is_stored_on_campaign_case(self) -> None:
         """Verify that target-level timeouts are stored on the campaign case."""
         with tempfile.TemporaryDirectory() as tmp_dir:

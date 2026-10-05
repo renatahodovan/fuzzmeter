@@ -48,9 +48,10 @@ class Fuzzer:
         names: list[str] = []
 
         def add(name: str, fuzzer: Fuzzer) -> None:
-            if name in names:
-                return
-            names.append(name)
+            # A campaign entry without a parent of its own is named after the fuzzer it
+            # configures, so its name repeats while the chain goes on above it.
+            if name not in names:
+                names.append(name)
             if fuzzer.parent:
                 add(fuzzer.parent.name, fuzzer.parent)
 
