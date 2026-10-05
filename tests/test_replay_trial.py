@@ -126,6 +126,31 @@ class ReplayTrialRunnerTest(unittest.TestCase):
             # Outputs recorded beyond the configured time stretch the replay.
             self.assertEqual([7_200, 9_000], end_times)
 
+    def test_prepare_takes_the_fuzzer_log_of_a_recorded_trial(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            db = DB.open(db_path)
+            ensure_schema(db)
+            db.exec('INSERT INTO runs(run_id, created_ts, config_src) VALUES(?,?,?)', ('run-1', 1, 'config'))
+            db.close()
+
+            recorded_trial = root / 'old-run' / 'trials' / 'aflplusplus__jerryscript-jerry__rep0'
+            replay_dir = recorded_trial / 'work'
+            (replay_dir / 'default' / 'queue').mkdir(parents=True)
+            (recorded_trial / 'logs').mkdir()
+            (recorded_trial / 'logs' / 'fuzzer.log').write_text('#42: cov: 1 exec/s: 7 time: 3s\n', encoding='utf-8')
+
+            prepared = prepare_replay_trial(
+                db_path=db_path,
+                docker_runtime=_DockerRuntimeStub(fuzzer_dirs={'aflplusplus': root / 'aflplusplus'}),
+                run_dir=root / 'out',
+                run_id='run-1',
+                cfg=_trial_config(root, replay_dir=replay_dir),
+            )
+
+            self.assertEqual('#42: cov: 1 exec/s: 7 time: 3s\n', prepared.layout.fuzzer_log.read_text(encoding='utf-8'))
+
     def test_prepare_writes_general_replay_timeline(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

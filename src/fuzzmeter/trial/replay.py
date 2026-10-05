@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 
 from pathlib import Path
 
 from ..db import open_db
 from ..db import trials as db_trials
 from ..docker import DockerRuntime
-from .models import ReplayTrialConfig, ReplayTrialInstance
+from .models import FUZZ_DIR, FUZZER_LOG, ReplayTrialConfig, ReplayTrialInstance
 from .workspace import prepare_replay_workspace
 
 LOG = logging.getLogger(__name__)
@@ -35,6 +36,11 @@ def prepare_replay_trial(
     layout = prepare_replay_workspace(run_dir=run_dir, cfg=cfg)
     LOG.info('Linking replay source from %s to %s', cfg.replay_dir, layout.fuzz_dir)
     layout.fuzz_dir.symlink_to(cfg.replay_dir, target_is_directory=True)
+    # Some fuzzers report their statistics only in their log, which a FuzzMeter trial keeps
+    # beside the directory it fuzzed in.
+    recorded_log = cfg.replay_dir.parent / FUZZER_LOG
+    if cfg.replay_dir.name == FUZZ_DIR.name and recorded_log.is_file():
+        shutil.copyfile(recorded_log, layout.fuzzer_log)
 
     replay_start_ns = cfg.replay_dir.stat().st_mtime_ns
     corpus_root = cfg.replay_dir / cfg.output_paths.corpus_root

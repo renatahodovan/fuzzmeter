@@ -345,6 +345,10 @@ The ``parent`` fuzzer is still important in replay mode. It tells FuzzMeter how
 to interpret the output layout, where corpora and crashes are located, and
 which snapshot preprocessing hook should be used.
 
+When a replayed directory is the ``work`` directory of a FuzzMeter trial, the
+replay reads the fuzzer statistics from the ``logs/fuzzer.log`` beside it, as
+some fuzzers, libFuzzer among them, report their statistics only in their log.
+
 
 Reports
 =======
