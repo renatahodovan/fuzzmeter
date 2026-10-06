@@ -34,6 +34,11 @@
 
 parser grammar JavaScriptParser;
 
+// The generation variant of JavaScriptParser.g4. A generator cannot evaluate the parser
+// predicates, so the contextual words that the predicates check (get, set and static) are
+// literals here, and statements end with a semicolon instead of the automatic semicolon
+// insertion that the predicates of eos allow.
+
 // Insert here @header for C++ parser.
 
 options {
@@ -299,9 +304,9 @@ classTail
     ;
 
 classElement
-    : (Static | {self.n("static")}? identifier)? methodDefinition
-    | (Static | {self.n("static")}? identifier)? fieldDefinition
-    | (Static | {self.n("static")}? identifier) block
+    : Static? methodDefinition
+    | Static? fieldDefinition
+    | Static block
     | emptyStatement_
     ;
 
@@ -585,11 +590,11 @@ bigintLiteral
     ;
 
 getter
-    : {self.n("get")}? identifier classElementName
+    : 'get' classElementName
     ;
 
 setter
-    : {self.n("set")}? identifier classElementName
+    : 'set' classElementName
     ;
 
 identifierName
@@ -671,7 +676,4 @@ let_
 
 eos
     : SemiColon
-    | EOF
-    | {self.lineTerminatorAhead()}?
-    | {self.closeBrace()}?
     ;
