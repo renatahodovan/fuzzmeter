@@ -74,6 +74,10 @@ known-first-party = ["fuzzmeter"]
 "src/fuzzmeter/repro/ingest.py" = ["PLC0415"]
 "tests/test_host_cli.py" = ["PLC0415"]
 
+[tool.pytest.ini_options]
+# Only the campaign tests are pytest tests; the unit tests run with unittest (tox -e unit).
+testpaths = ["tests/campaign"]
+
 [tool.mypy]
 python_version = "3.10"
 sqlite_cache = true
