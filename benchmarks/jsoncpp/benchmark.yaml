@@ -3,6 +3,7 @@ fuzz_targets:
   jsoncpp:
     input_mode: in_process
     timeout_s: 1
+    dictionary: fuzz.dict
     fuzzers:
       afl_grammarinator:
         build:
