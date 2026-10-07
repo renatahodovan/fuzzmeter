@@ -3,6 +3,7 @@ fuzz_targets:
   fuzz_lua:
     input_mode: in_process
     timeout_s: 1
+    dictionary: fuzz_lua.dict
     fuzzers:
       afl_grammarinator:
         build:
