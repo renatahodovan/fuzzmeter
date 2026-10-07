@@ -3,6 +3,7 @@ fuzz_targets:
   sqlite:
     input_mode: in_process
     timeout_s: 1
+    dictionary: sql.dict
     fuzzers:
       afl_grammarinator:
         build:
