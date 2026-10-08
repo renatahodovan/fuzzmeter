@@ -324,7 +324,10 @@ def _write_coverage_outputs(cfg: WorkerConfig) -> None:
         label='llvm_cov_report',
     )
     report_summary = _coverage_summary_from_report(report.stdout or '')
-    branch_export_flags = [f'-instr-profile={cfg.profdata}', *pe_args]
+    # The function records hold every branch, also those in macros. The per-call-site copies of
+    # the macro bodies in the file records are not read, and on macro-heavy targets they made the
+    # export take more memory than the host had.
+    branch_export_flags = [f'-instr-profile={cfg.profdata}', '-skip-expansions', *pe_args]
     branch_export = _run(
         ['llvm-cov', 'export', *branch_export_flags, str(cfg.cov_bin)],
         out_dir=cfg.out_dir,

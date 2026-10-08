@@ -241,10 +241,11 @@ def build_measurement_provenance(
         'report_flags': list(report_flags) if report_flags is not None else None,
         'branch_export_flags': list(branch_export_flags) if branch_export_flags is not None else None,
         'export_flags': list(export_flags) if export_flags is not None else None,
+        # -skip-expansions leaves the function records, which the branches are counted from, intact.
         'branch_population_aligned': (
             report_flags is not None
             and branch_export_flags is not None
-            and report_flags == branch_export_flags
+            and report_flags == [flag for flag in branch_export_flags if flag != '-skip-expansions']
         ),
         'populations_aligned': (
             report_flags is not None

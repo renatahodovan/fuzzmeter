@@ -425,7 +425,7 @@ TOTAL       2          1                 50.00%   1            0                
         self.assertEqual(1, len(covered_lines))
         provenance = artifact['measurement_provenance']['llvm_cov']
         self.assertEqual([f'-instr-profile={cfg.profdata}'], provenance['report_flags'])
-        self.assertEqual([f'-instr-profile={cfg.profdata}'], provenance['branch_export_flags'])
+        self.assertEqual([f'-instr-profile={cfg.profdata}', '-skip-expansions'], provenance['branch_export_flags'])
         self.assertTrue(provenance['branch_population_aligned'])
         self.assertEqual(
             [f'-instr-profile={cfg.profdata}', '-region-coverage-gt=0', '-skip-expansions'],
