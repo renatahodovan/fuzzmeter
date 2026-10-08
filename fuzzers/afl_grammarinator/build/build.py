@@ -24,13 +24,17 @@ LOG = logging.getLogger(__name__)
 def build(*args: str) -> None:
     '''Build the AFL++ target together with the Grammarinator custom mutator.'''
     out_dir = Path(os.environ['OUT'])
-    grafl_lib, _, _ = grammarinator.create_grammarinator_artifacts(
-        mode='grafl',
-        seed_prefix='afl_grammarinator_seed_',
-    )
+    grafl_lib, parser_grammars, rule = grammarinator.create_grammarinator_artifacts(mode='grafl')
     LOG.info('Using Grammarinator mutator library: %s', grafl_lib)
 
     aflplusplus_build.build(*args)
+    # The benchmark build may write the seed corpus archives itself, so they become trees only now.
+    grammarinator.rewrite_seed_corpus_zips(
+        parser_grammars=parser_grammars,
+        rule=rule,
+        out_dir=out_dir,
+        prefix='afl_grammarinator_seed_',
+    )
 
     if not grafl_lib.is_file():
         raise RuntimeError(f'Missing Grammarinator mutator library: {grafl_lib}')

@@ -7,15 +7,14 @@
 
 import os
 
+from pathlib import Path
+
 from fuzzers.grammarinator import common as grammarinator
 from fuzzmeter.resources.instrumentation import utils
 
 
 def build(*args: str) -> None:
-    grlf_lib, _, _ = grammarinator.create_grammarinator_artifacts(
-        mode='grlf',
-        seed_prefix='libfuzzer_grammarinator_seed_',
-    )
+    grlf_lib, parser_grammars, rule = grammarinator.create_grammarinator_artifacts(mode='grlf')
     if not grlf_lib.is_file():
         raise RuntimeError(f'Missing Grammarinator mutator library: {grlf_lib}')
 
@@ -34,3 +33,10 @@ def build(*args: str) -> None:
     os.environ['FUZZER_LIB'] = f'/opt/fuzzmeter/tools/lib/libFuzzer.a {grlf_lib}'
 
     utils.build_benchmark()
+    # The benchmark build may write the seed corpus archives itself, so they become trees only now.
+    grammarinator.rewrite_seed_corpus_zips(
+        parser_grammars=parser_grammars,
+        rule=rule,
+        out_dir=Path(os.environ['OUT']),
+        prefix='libfuzzer_grammarinator_seed_',
+    )

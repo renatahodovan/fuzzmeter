@@ -379,8 +379,12 @@ def _grammarinator_parse_digest() -> str:
     return digest.hexdigest()
 
 
-def create_grammarinator_artifacts(*, mode: str, seed_prefix: str) -> tuple[Path, list[str], str]:
-    '''Build Grammarinator artifacts for the selected integration mode.'''
+def create_grammarinator_artifacts(*, mode: str) -> tuple[Path, list[str], str]:
+    '''Build Grammarinator artifacts for the selected integration mode.
+
+    The seed corpus archives are left to the caller, with the returned parser grammars and rule:
+    the benchmark build, which runs after this, may only then write them.
+    '''
     cfg = _build_env_cfg()
     rule = str(cfg.get('GRAMMARINATOR_RULE') or '').strip()
     generator_grammars = require_generator_grammars(cfg)
@@ -403,12 +407,6 @@ def create_grammarinator_artifacts(*, mode: str, seed_prefix: str) -> tuple[Path
         extra_args=list(utils.get_fuzzer_config_value('build', 'extra_args', default=[])),
     )
     copy_decode_bin(out_dir=out_dir, target_name=target_name)
-    rewrite_seed_corpus_zips(
-        parser_grammars=parser_grammars,
-        rule=rule,
-        out_dir=out_dir,
-        prefix=seed_prefix,
-    )
     if mode == 'generate':
         artifact = copy_generator_bin(out_dir=out_dir, fuzz_target=fuzz_target)
     else:
@@ -416,8 +414,11 @@ def create_grammarinator_artifacts(*, mode: str, seed_prefix: str) -> tuple[Path
     return artifact, parser_grammars, rule
 
 
-def create_grammarinator_generator_artifact() -> Path:
-    '''Build and copy the standalone Grammarinator blackbox generator.'''
+def create_grammarinator_generator_artifact() -> tuple[Path, list[str], str]:
+    '''Build and copy the standalone Grammarinator blackbox generator.
+
+    As with create_grammarinator_artifacts, the seed corpus archives are left to the caller.
+    '''
     cfg = _build_env_cfg()
     rule = str(cfg.get('GRAMMARINATOR_RULE') or '').strip()
     generator_grammars = require_generator_grammars(cfg)
@@ -440,13 +441,7 @@ def create_grammarinator_generator_artifact() -> Path:
         extra_args=list(utils.get_fuzzer_config_value('build', 'extra_args', default=[])),
     )
     copy_decode_bin(out_dir=out_dir, target_name=target_name)
-    create_seed_tree_corpus_zips(
-        parser_grammars=parser_grammars,
-        rule=rule,
-        out_dir=out_dir,
-        prefix='grammarinator_seed_',
-    )
-    return copy_generator_bin(out_dir=out_dir, fuzz_target=fuzz_target)
+    return copy_generator_bin(out_dir=out_dir, fuzz_target=fuzz_target), parser_grammars, rule
 
 
 def _grammarinator_log_level() -> str:
