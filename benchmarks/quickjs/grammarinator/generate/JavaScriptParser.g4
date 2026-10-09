@@ -34,11 +34,6 @@
 
 parser grammar JavaScriptParser;
 
-// The generation variant of JavaScriptParser.g4. A generator cannot evaluate the parser
-// predicates, so the contextual words that the predicates check (get, set and static) are
-// literals here, and statements end with a semicolon instead of the automatic semicolon
-// insertion that the predicates of eos allow.
-
 // Insert here @header for C++ parser.
 
 options {
@@ -46,14 +41,17 @@ options {
     superClass = JavaScriptParserBase;
 }
 
+// The generation variant of JavaScriptParser.g4. A generator cannot evaluate the parser
+// predicates, so the contextual words that the predicates check (get, set, static and target) are
+// literals here, and statements end with a semicolon instead of the automatic semicolon
+// insertion that the predicates of eos allow.
+
 program
-    : /*HashBangLine?*/ sourceElements EOF
+    : sourceElements EOF
     ;
 
 sourceElement
     : statement
-    | importStatement
-    | exportStatement
     ;
 
 statement
@@ -82,78 +80,6 @@ block
 
 statementList
     : statement+
-    ;
-
-importStatement
-    : Import importFromBlock
-    ;
-
-importFromBlock
-    : importDefault importFrom eos
-    | importDefault ',' importNamespace importFrom eos
-    | importDefault ',' importModuleItems importFrom eos
-    | importNamespace importFrom eos
-    | importModuleItems importFrom eos
-    | StringLiteral eos
-    ;
-
-importModuleItems
-    : '{' (importAliasName ',')* (importAliasName ','?)? '}'
-    ;
-
-importAliasName
-    : moduleExportName (As importedBinding)?
-    ;
-
-moduleExportName
-    : identifierName
-    | StringLiteral
-    ;
-
-// yield and await are permitted as BindingIdentifier in the grammar
-importedBinding
-    : Identifier
-    | Yield
-    | Await
-    ;
-
-importDefault
-    : importedBinding
-    ;
-
-importNamespace
-    : '*' As importedBinding
-    ;
-
-importFrom
-    : From StringLiteral
-    ;
-
-aliasName
-    : identifierName (As identifierName)?
-    ;
-
-exportStatement
-    : Export Default functionDeclaration  # ExportDefaultFunctionDeclaration
-    | Export Default classDeclaration     # ExportDefaultClassDeclaration
-    | Export Default singleExpression eos # ExportDefaultExpression
-    | Export exportFromBlock              # ExportFromDeclaration
-    | Export variableStatement            # ExportVariableStatement
-    | Export classDeclaration             # ExportClassDeclaration
-    | Export functionDeclaration          # ExportFunctionDeclaration
-    ;
-
-exportFromBlock
-    : importNamespace importFrom eos
-    | exportModuleItems importFrom? eos
-    ;
-
-exportModuleItems
-    : '{' (exportAliasName ',')* (exportAliasName ','?)? '}'
-    ;
-
-exportAliasName
-    : moduleExportName (As moduleExportName)?
     ;
 
 declaration
@@ -399,6 +325,7 @@ expressionSequence
 singleExpression
     : anonymousFunction                                 # AnonymusFunctionExpression  // 0
     | Class identifier? classTail                       # ClassExpression  // 1
+    | singleExpression '?.' arguments                  # OptionalArgumentsExpression
     | singleExpression '?.' singleExpression            # OptionalChainExpression  // 2
     | singleExpression '?.'? '[' expressionSequence ']' # MemberIndexExpression  // 3
     | singleExpression '?'? '.' '#'? identifierName     # MemberDotExpression  // 4
@@ -407,7 +334,7 @@ singleExpression
     | New singleExpression arguments                                       # NewExpression  // 6
     | New singleExpression                                                 # NewExpression  // 7
     | singleExpression arguments                                           # ArgumentsExpression  // 8
-    | New '.' identifier                                                   # MetaExpression // new.target
+    | New '.' 'target'                                                     # MetaExpression // new.target
     | singleExpression {self.notLineTerminator()}? '++'                    # PostIncrementExpression
     | singleExpression {self.notLineTerminator()}? '--'                    # PostDecreaseExpression
     | Delete singleExpression                                              # DeleteExpression
@@ -581,12 +508,9 @@ numericLiteral
 
 bigintLiteral
     : BigDecimalIntegerLiteral
-    | BigDecimalLiteral
     | BigHexIntegerLiteral
-    | BigHexFloatLiteral
     | BigOctalIntegerLiteral
     | BigBinaryIntegerLiteral
-    | BigFloatLiteral
     ;
 
 getter

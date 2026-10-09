@@ -217,6 +217,142 @@ IDENTIFIER:
     '"' (~'"' | '""')* '"'
     | '`' (~'`' | '``')* '`'
     | '[' ~']'* ']'
+    // Keep built-in names as alternatives of this token so generators can
+    // select them without changing the parser's token vocabulary.
+    | 'abs'
+    | 'avg'
+    | 'char'
+    | 'coalesce'
+    | 'concat'
+    | 'concat_ws'
+    | 'count'
+    | 'changes'
+    | 'current_date'
+    | 'current_time'
+    | 'current_timestamp'
+    | 'date'
+    | 'datetime'
+    | 'format'
+    | 'glob'
+    | 'group_concat'
+    | 'hex'
+    | 'if'
+    | 'ifnull'
+    | 'iif'
+    | 'instr'
+    | 'julianday'
+    | 'last_insert_rowid'
+    | 'length'
+    | 'likelihood'
+    | 'likely'
+    | 'lower'
+    | 'ltrim'
+    | 'max'
+    | 'min'
+    | 'nullif'
+    | 'octet_length'
+    | 'printf'
+    | 'quote'
+    | 'random'
+    | 'randomblob'
+    | 'replace'
+    | 'round'
+    | 'rtrim'
+    | 'sign'
+    | 'sqlite_compileoption_get'
+    | 'sqlite_compileoption_used'
+    | 'sqlite_source_id'
+    | 'sqlite_version'
+    | 'sqlite_log'
+    | 'sqlite_offset'
+    | 'strftime'
+    | 'substr'
+    | 'substring'
+    | 'sum'
+    | 'string_agg'
+    | 'subtype'
+    | 'time'
+    | 'timediff'
+    | 'total'
+    | 'total_changes'
+    | 'trim'
+    | 'typeof'
+    | 'unicode'
+    | 'unixepoch'
+    | 'unlikely'
+    | 'unhex'
+    | 'unistr'
+    | 'unistr_quote'
+    | 'upper'
+    | 'zeroblob'
+    // JSON functions are registered by default unless JSON support is omitted.
+    | 'json'
+    | 'json_array'
+    | 'json_array_insert'
+    | 'json_array_length'
+    | 'json_error_position'
+    | 'json_extract'
+    | 'json_insert'
+    | 'json_object'
+    | 'json_patch'
+    | 'json_pretty'
+    | 'json_quote'
+    | 'json_remove'
+    | 'json_replace'
+    | 'json_set'
+    | 'json_type'
+    | 'json_valid'
+    | 'jsonb'
+    | 'jsonb_array'
+    | 'jsonb_array_insert'
+    | 'jsonb_extract'
+    | 'jsonb_insert'
+    | 'jsonb_object'
+    | 'jsonb_patch'
+    | 'jsonb_remove'
+    | 'jsonb_replace'
+    | 'jsonb_set'
+    | 'jsonb_group_array'
+    | 'jsonb_group_object'
+    | 'json_group_array'
+    | 'json_group_object'
+    | 'json_parse'
+    // Optional math and percentile functions exposed by SQLite build options.
+    | 'acos'
+    | 'acosh'
+    | 'asin'
+    | 'asinh'
+    | 'atan'
+    | 'atan2'
+    | 'atanh'
+    | 'ceil'
+    | 'ceiling'
+    | 'cos'
+    | 'cosh'
+    | 'degrees'
+    | 'exp'
+    | 'floor'
+    | 'ln'
+    | 'log'
+    | 'log10'
+    | 'log2'
+    | 'median'
+    | 'mod'
+    | 'percentile'
+    | 'percentile_cont'
+    | 'percentile_disc'
+    | 'pi'
+    | 'pow'
+    | 'power'
+    | 'radians'
+    | 'sin'
+    | 'sinh'
+    | 'sqrt'
+    | 'tan'
+    | 'tanh'
+    | 'trunc'
+    // The OSS-Fuzz build enables SQLITE_ENABLE_UNKNOWN_SQL_FUNCTION.
+    | 'unknown'
     | [A-Z_\u007F-\uFFFF] [A-Z_0-9\u007F-\uFFFF]*
 ;
 
@@ -227,19 +363,23 @@ NUMERIC_LITERAL:
     | '0x' HEX_DIGIT+ ('_' HEX_DIGIT+)*
 ;
 
-BIND_PARAMETER: '?' DIGIT* | [:@$] IDENTIFIER;
+BIND_PARAMETER
+    : '?' DIGIT*
+    | [:@$#] ID_CHAR+ ('::' ID_CHAR*)* ('(' ~[ \t\r\n)]* ')')?
+    ;
 
 STRING_LITERAL: '\'' ( ~'\'' | '\'\'')* '\'';
 
-BLOB_LITERAL: 'X' STRING_LITERAL;
+BLOB_LITERAL: 'X' '\'' (HEX_DIGIT HEX_DIGIT)* '\'';
 
 SINGLE_LINE_COMMENT: '--' ~[\r\n]* ('\r'? '\n' | EOF) -> channel(HIDDEN);
 
 MULTILINE_COMMENT: '/*' .*? '*/' -> channel(HIDDEN);
 
-SPACES: [ \u000B\t\r\n] -> channel(HIDDEN);
+SPACES: [ \u000B\f\t\r\n] -> channel(HIDDEN);
 
 UNEXPECTED_CHAR: .;
 
 fragment HEX_DIGIT : [0-9A-F];
 fragment DIGIT     : [0-9];
+fragment ID_CHAR   : [A-Z_0-9$\u007F-\uFFFF];

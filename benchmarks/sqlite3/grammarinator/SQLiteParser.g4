@@ -78,6 +78,11 @@ alter_table_stmt
         )
         | ADD_ COLUMN_? column_def
         | DROP_ COLUMN_? column_name
+        | DROP_ CONSTRAINT_ name
+        | ALTER_ COLUMN_? column_name DROP_ NOT_ NULL_
+        | ALTER_ COLUMN_? column_name SET_ NOT_ NULL_ conflict_clause?
+        | ADD_ CONSTRAINT_ name CHECK_ OPEN_PAR expr CLOSE_PAR conflict_clause?
+        | ADD_ CHECK_ OPEN_PAR expr CLOSE_PAR conflict_clause?
     )
 ;
 
@@ -86,7 +91,7 @@ analyze_stmt
 ;
 
 attach_stmt
-    : ATTACH_ DATABASE_? expr AS_ schema_name
+    : ATTACH_ DATABASE_? expr AS_ expr (KEY_ expr)?
 ;
 
 begin_stmt
@@ -190,8 +195,31 @@ create_trigger_stmt
     )? (DELETE_ | INSERT_ | UPDATE_ (OF_ column_name (COMMA column_name)*)?) ON_ table_name (
         FOR_ EACH_ ROW_
     )? (WHEN_ expr)? BEGIN_ (
-        (update_stmt | insert_stmt | delete_stmt | select_stmt) SCOL
+        (trigger_update_stmt | trigger_insert_stmt | trigger_delete_stmt | select_stmt) SCOL
     )+ END_
+;
+
+trigger_update_stmt
+    : UPDATE_ (OR_ (ROLLBACK_ | ABORT_ | REPLACE_ | FAIL_ | IGNORE_))? (schema_name DOT)? table_name SET_ (
+        column_name
+        | column_name_list
+    ) ASSIGN expr (COMMA (column_name | column_name_list) ASSIGN expr)* (
+        FROM_ join_clause
+    )? (WHERE_ expr)?
+;
+
+trigger_insert_stmt
+    : (
+        INSERT_
+        | REPLACE_
+        | INSERT_ OR_ (REPLACE_ | ROLLBACK_ | ABORT_ | FAIL_ | IGNORE_)
+    ) INTO_ (schema_name DOT)? table_name (OPEN_PAR column_name (COMMA column_name)* CLOSE_PAR)? (
+        select_stmt upsert_clause*
+    )
+;
+
+trigger_delete_stmt
+    : DELETE_ FROM_ (schema_name DOT)? table_name (WHERE_ expr)?
 ;
 
 create_view_stmt
@@ -218,13 +246,12 @@ cte_table_name
     : table_name (OPEN_PAR column_name (COMMA column_name)* CLOSE_PAR)?
 ;
 
-// Merged with delete_stmt_limited, which is an optional extension of delete_stmt
 delete_stmt
-    : with_clause? DELETE_ FROM_ qualified_table_name (WHERE_ expr)? returning_clause? order_clause? limit_clause?
+    : with_clause? DELETE_ FROM_ qualified_table_name (WHERE_ expr)? returning_clause?
 ;
 
 detach_stmt
-    : DETACH_ DATABASE_? schema_name
+    : DETACH_ DATABASE_? expr
 ;
 
 drop_stmt
@@ -260,7 +287,7 @@ expr
     | NOT_ expr
     | expr AND_ expr
     | expr OR_ expr
-    | function_name OPEN_PAR (DISTINCT_? expr (COMMA expr)* order_clause? | STAR)? CLOSE_PAR percentile_clause? filter_clause? over_clause?
+    | function_name OPEN_PAR (DISTINCT_? expr (COMMA expr)* order_clause? | STAR)? CLOSE_PAR filter_clause? over_clause?
     | OPEN_PAR expr (COMMA expr)* CLOSE_PAR
     | CAST_ OPEN_PAR expr AS_ type_name CLOSE_PAR
     | (NOT_? EXISTS_)? OPEN_PAR select_stmt CLOSE_PAR
@@ -346,7 +373,7 @@ expr_base
 ;
 
 expr_recursive
-    : function_name OPEN_PAR (DISTINCT_? expr (COMMA expr)* order_clause? | STAR)? CLOSE_PAR percentile_clause? filter_clause?
+    : function_name OPEN_PAR ((DISTINCT_ | ALL_)? expr (COMMA expr)* order_clause? | STAR)? CLOSE_PAR filter_clause?
         over_clause?
     | OPEN_PAR expr (COMMA expr)* CLOSE_PAR
     | CAST_ OPEN_PAR expr AS_ type_name CLOSE_PAR
@@ -369,10 +396,6 @@ literal_value
     | CURRENT_TIMESTAMP_
 ;
 
-percentile_clause
-    : WITHIN_ GROUP_ OPEN_PAR ORDER_ BY_ expr CLOSE_PAR
-;
-
 value_row
     : OPEN_PAR expr (COMMA expr)* CLOSE_PAR
 ;
@@ -393,8 +416,8 @@ insert_stmt
 ;
 
 returning_clause
-    : RETURNING_ (STAR | expr (AS_? column_alias)?) (
-        COMMA (STAR | expr (AS_? column_alias)?)
+    : RETURNING_ (STAR | expr (AS_ column_alias | column_alias_excluding_joins)?) (
+        COMMA (STAR | expr (AS_ column_alias | column_alias_excluding_joins)?)
     )*
 ;
 
@@ -420,6 +443,9 @@ pragma_value
     : signed_number
     | name
     | STRING_LITERAL
+    | ON_
+    | DELETE_
+    | DEFAULT_
 ;
 
 reindex_stmt
@@ -462,7 +488,7 @@ table_or_subquery
 result_column
     : STAR
     | table_name DOT STAR
-    | expr (AS_? column_alias)?
+    | expr (AS_ column_alias | column_alias_excluding_joins)?
 ;
 
 join_operator
@@ -482,14 +508,13 @@ compound_operator
 ;
 
 // Differs from syntax diagram because comma-separated table_or_subquery is already a subset of join_clause
-// Merged with update_stmt_limited, which is an optional extension of update_stmt
 update_stmt
     : with_clause? UPDATE_ (OR_ (ROLLBACK_ | ABORT_ | REPLACE_ | FAIL_ | IGNORE_))? qualified_table_name SET_ (
         column_name
         | column_name_list
     ) ASSIGN expr (COMMA (column_name | column_name_list) ASSIGN expr)* (
         FROM_ join_clause
-    )? (WHERE_ expr)? returning_clause? order_clause? limit_clause?
+    )? (WHERE_ expr)? returning_clause?
 ;
 
 column_name_list
@@ -798,6 +823,10 @@ column_alias
     : any_name
 ;
 
+column_alias_excluding_joins
+    : any_name_excluding_joins
+;
+
 collation_name
     : any_name
 ;
@@ -858,7 +887,6 @@ any_name_excluding_raise
     : IDENTIFIER
     | fallback_excluding_conflicts
     | join_keyword
-    | STRING_LITERAL
 ;
 
 any_name_excluding_joins

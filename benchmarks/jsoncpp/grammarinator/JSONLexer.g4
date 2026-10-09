@@ -1,3 +1,4 @@
+// Lexer rules for the relaxed JSON dialect accepted by json_raw.cpp.
 lexer grammar JSONLexer;
 
 LBRACE
@@ -45,7 +46,7 @@ SINGLE_QUOTED_STRING
     ;
 
 fragment ESC
-    : '\\' (["'\\/bfnrt] | UNICODE)
+    : '\\' (["\\/bfnrt] | UNICODE)
     ;
 
 fragment UNICODE
@@ -65,23 +66,21 @@ fragment SINGLE_QUOTED_SAFECODEPOINT
     ;
 
 SPECIAL_FLOAT
-    : '-'? ('NaN' | 'Infinity')
+    : 'NaN'
+    | [+-]? 'Infinity'
     ;
 
 NUMBER
-    : '-'? INT ('.' [0-9]+)? EXP?
+    : '-'? INT ('.' [0-9]*)? EXP?
     ;
 
 fragment INT
-    // integer part forbids leading 0s (e.g. `01`)
-    : '0'
-    | [1-9] [0-9]*
+    // json_raw.cpp's tokenizer accepts leading zeroes.
+    : [0-9]+
     ;
 
-// no leading zeros
-
 fragment EXP
-    // exponent number permits leading 0s (e.g. `1e01`)
+    // The parser accepts leading zeroes in exponents, but requires a digit.
     : [Ee] [+-]? [0-9]+
     ;
 

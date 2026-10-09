@@ -1,7 +1,7 @@
 /** Taken from "The Definitive ANTLR 4 Reference" by Terence Parr */
 
 // Derived from https://json.org
-// Extended to cover JsonCpp relaxed reader features:
+// This grammar models json_raw.cpp's relaxed JsonCpp reader settings:
 // - C/C++ comments
 // - trailing commas in objects and arrays
 // - dropped null placeholders in arrays, e.g. [1,,3,]
@@ -37,15 +37,7 @@ key
     ;
 
 arr
-    : LBRACK RBRACK
-    | LBRACK arrElement (COMMA arrElement)* COMMA? RBRACK
-    | LBRACK COMMA arrElement (COMMA arrElement)* COMMA? RBRACK
-    | LBRACK COMMA RBRACK
-    ;
-
-arrElement
-    : value
-    |
+    : LBRACK (value? (COMMA value?)*)? RBRACK
     ;
 
 value

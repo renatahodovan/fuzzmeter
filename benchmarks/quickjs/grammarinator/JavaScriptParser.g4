@@ -47,8 +47,6 @@ program
 
 sourceElement
     : statement
-    | importStatement
-    | exportStatement
     ;
 
 statement
@@ -77,78 +75,6 @@ block
 
 statementList
     : statement+
-    ;
-
-importStatement
-    : Import importFromBlock
-    ;
-
-importFromBlock
-    : importDefault importFrom eos
-    | importDefault ',' importNamespace importFrom eos
-    | importDefault ',' importModuleItems importFrom eos
-    | importNamespace importFrom eos
-    | importModuleItems importFrom eos
-    | StringLiteral eos
-    ;
-
-importModuleItems
-    : '{' (importAliasName ',')* (importAliasName ','?)? '}'
-    ;
-
-importAliasName
-    : moduleExportName (As importedBinding)?
-    ;
-
-moduleExportName
-    : identifierName
-    | StringLiteral
-    ;
-
-// yield and await are permitted as BindingIdentifier in the grammar
-importedBinding
-    : Identifier
-    | Yield
-    | Await
-    ;
-
-importDefault
-    : importedBinding
-    ;
-
-importNamespace
-    : '*' As importedBinding
-    ;
-
-importFrom
-    : From StringLiteral
-    ;
-
-aliasName
-    : identifierName (As identifierName)?
-    ;
-
-exportStatement
-    : Export Default functionDeclaration  # ExportDefaultFunctionDeclaration
-    | Export Default classDeclaration     # ExportDefaultClassDeclaration
-    | Export Default singleExpression eos # ExportDefaultExpression
-    | Export exportFromBlock              # ExportFromDeclaration
-    | Export variableStatement            # ExportVariableStatement
-    | Export classDeclaration             # ExportClassDeclaration
-    | Export functionDeclaration          # ExportFunctionDeclaration
-    ;
-
-exportFromBlock
-    : importNamespace importFrom eos
-    | exportModuleItems importFrom? eos
-    ;
-
-exportModuleItems
-    : '{' (exportAliasName ',')* (exportAliasName ','?)? '}'
-    ;
-
-exportAliasName
-    : moduleExportName (As moduleExportName)?
     ;
 
 declaration
@@ -394,6 +320,7 @@ expressionSequence
 singleExpression
     : anonymousFunction                                 # AnonymusFunctionExpression  // 0
     | Class identifier? classTail                       # ClassExpression  // 1
+    | singleExpression '?.' arguments                  # OptionalArgumentsExpression
     | singleExpression '?.' singleExpression            # OptionalChainExpression  // 2
     | singleExpression '?.'? '[' expressionSequence ']' # MemberIndexExpression  // 3
     | singleExpression '?'? '.' '#'? identifierName     # MemberDotExpression  // 4
@@ -576,12 +503,9 @@ numericLiteral
 
 bigintLiteral
     : BigDecimalIntegerLiteral
-    | BigDecimalLiteral
     | BigHexIntegerLiteral
-    | BigHexFloatLiteral
     | BigOctalIntegerLiteral
     | BigBinaryIntegerLiteral
-    | BigFloatLiteral
     ;
 
 getter

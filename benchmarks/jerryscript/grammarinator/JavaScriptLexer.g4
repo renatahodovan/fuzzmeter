@@ -45,11 +45,10 @@ options {
 
 // Insert here @header for C++ lexer.
 
-HashBangLine      :                           { self.IsStartOfFile()}? '#!' ~[\r\n\u2028\u2029]*; // only allowed at start
 MultiLineComment  : '/*' .*? '*/'             -> channel(HIDDEN);
 SingleLineComment : '//' ~[\r\n\u2028\u2029]* -> channel(HIDDEN);
 RegularExpressionLiteral:
-    '/' RegularExpressionFirstChar RegularExpressionChar* {self.IsRegexPossible()}? '/' IdentifierPart*
+    '/' RegularExpressionFirstChar RegularExpressionChar* {self.IsRegexPossible()}? '/' [gimsuy]*
 ;
 
 OpenBracket                : '[';
@@ -121,25 +120,22 @@ BooleanLiteral: 'true' | 'false';
 /// Numeric Literals
 
 DecimalLiteral:
-    DecimalIntegerLiteral '.' [0-9] [0-9_]* ExponentPart?
-    | '.' [0-9] [0-9_]* ExponentPart?
+    DecimalIntegerLiteral '.' DecimalDigits? ExponentPart?
+    | '.' DecimalDigits ExponentPart?
     | DecimalIntegerLiteral ExponentPart?
 ;
 
 /// Numeric Literals
 
-HexIntegerLiteral    : '0' [xX] [0-9a-fA-F] HexDigit*;
+HexIntegerLiteral    : '0' [xX] [0-9a-fA-F] ('_'? [0-9a-fA-F])*;
 OctalIntegerLiteral  : '0' [0-7]+ {not self.IsStrictMode()}?;
-OctalIntegerLiteral2 : '0' [oO] [0-7] [_0-7]*;
-BinaryIntegerLiteral : '0' [bB] [01] [_01]*;
+OctalIntegerLiteral2 : '0' [oO] [0-7] ('_'? [0-7])*;
+BinaryIntegerLiteral : '0' [bB] [01] ('_'? [01])*;
 
-BigHexIntegerLiteral     : '0' [xX] [0-9a-fA-F] HexDigit* 'n';
-BigHexFloatLiteral       : '0' [xX] [0-9a-fA-F] HexDigit* ('.' HexDigit+)? 'l';
-BigOctalIntegerLiteral   : '0' [oO] [0-7] [_0-7]* 'n';
-BigBinaryIntegerLiteral  : '0' [bB] [01] [_01]* 'n';
+BigHexIntegerLiteral     : '0' [xX] [0-9a-fA-F] ('_'? [0-9a-fA-F])* 'n';
+BigOctalIntegerLiteral   : '0' [oO] [0-7] ('_'? [0-7])* 'n';
+BigBinaryIntegerLiteral  : '0' [bB] [01] ('_'? [01])* 'n';
 BigDecimalIntegerLiteral : DecimalIntegerLiteral 'n';
-BigDecimalLiteral        : DecimalLiteral 'm';
-BigFloatLiteral          : DecimalLiteral 'l';
 
 /// Keywords
 
@@ -277,19 +273,26 @@ Identifier: IdentifierStart IdentifierPart*
     | 'add'
     | 'all'
     | 'allSettled'
+    | 'and'
     | 'any'
     | 'apply'
+    | 'arguments'
     | 'asIntN'
     | 'asUintN'
     | 'asin'
     | 'asinh'
-    | 'assert'
     | 'assign'
     | 'asyncIterator'
     | 'at'
     | 'atan'
     | 'atan2'
     | 'atanh'
+    | 'bind'
+    | 'buffer'
+    | 'byteLength'
+    | 'byteOffset'
+    | 'call'
+    | 'caller'
     | 'cbrt'
     | 'ceil'
     | 'charAt'
@@ -306,13 +309,13 @@ Identifier: IdentifierStart IdentifierPart*
     | 'cos'
     | 'cosh'
     | 'create'
-    | 'createRealm'
     | 'decodeURI'
     | 'decodeURIComponent'
     | 'defineProperties'
     | 'defineProperty'
     | 'deleteProperty'
     | 'deref'
+    | 'description'
     | 'dotAll'
     | 'encodeURI'
     | 'encodeURIComponent'
@@ -340,7 +343,6 @@ Identifier: IdentifierStart IdentifierPart*
     | 'fromCodePoint'
     | 'fromEntries'
     | 'fround'
-    | 'gc'
     | 'get'
     | 'getBigInt64'
     | 'getBigUint64'
@@ -420,9 +422,11 @@ Identifier: IdentifierStart IdentifierPart*
     | 'min'
     | 'multiline'
     | 'name'
+    | 'next'
     | 'notify'
     | 'now'
     | 'of'
+    | 'or'
     | 'ownKeys'
     | 'padEnd'
     | 'padStart'
@@ -432,7 +436,6 @@ Identifier: IdentifierStart IdentifierPart*
     | 'pop'
     | 'pow'
     | 'preventExtensions'
-    | 'print'
     | 'propertyIsEnumerable'
     | 'prototype'
     | 'push'
@@ -483,11 +486,11 @@ Identifier: IdentifierStart IdentifierPart*
     | 'sign'
     | 'sin'
     | 'sinh'
+    | 'size'
     | 'slice'
     | 'some'
     | 'sort'
     | 'source'
-    | 'sourceName'
     | 'species'
     | 'splice'
     | 'split'
@@ -587,8 +590,7 @@ Identifier: IdentifierStart IdentifierPart*
     | 'v47'
     | 'v48'
     | 'v49'
-    | 'v50'
-    ;
+    | 'v50';
 /// String Literals
 StringLiteral:
     ('"' DoubleStringCharacter* '"' | '\'' SingleStringCharacter* '\'') {self.ProcessStringLiteral();}
@@ -602,8 +604,6 @@ LineTerminator: [\r\n\u2028\u2029] -> channel(HIDDEN);
 
 /// Comments
 
-HtmlComment         : '<!--' .*? '-->'      -> channel(HIDDEN);
-CDataComment        : '<![CDATA[' .*? ']]>' -> channel(HIDDEN);
 UnexpectedCharacter : .                     -> channel(ERROR);
 
 mode TEMPLATE;
@@ -645,11 +645,13 @@ fragment EscapeCharacter: SingleEscapeCharacter | [0-9] | [xu];
 
 fragment LineContinuation: '\\' [\r\n\u2028\u2029]+;
 
-fragment HexDigit: [_0-9a-fA-F];
+fragment HexDigit: [0-9a-fA-F];
 
-fragment DecimalIntegerLiteral: '0' | [1-9] [0-9_]*;
+fragment DecimalIntegerLiteral: '0' | [1-9] ('_'? [0-9])*;
 
-fragment ExponentPart: [eE] [+-]? [0-9_]+;
+fragment DecimalDigits: [0-9] ('_'? [0-9])*;
+
+fragment ExponentPart: [eE] [+-]? DecimalDigits;
 
 fragment IdentifierPart: IdentifierStart | [\p{Mn}] | [\p{Nd}] | [\p{Pc}] | '\u200C' | '\u200D';
 

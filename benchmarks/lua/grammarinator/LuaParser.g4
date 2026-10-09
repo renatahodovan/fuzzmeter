@@ -47,15 +47,26 @@ stat
     | 'for' namelist 'in' explist 'do' block 'end'
     | 'function' funcname funcbody
     | 'local' 'function' NAME funcbody
-    | 'local' attnamelist ('=' explist)?
+    | 'global' 'function' NAME funcbody
+    | 'local' localattnamelist ('=' explist)?
+    | 'global' globalattnamelist ('=' explist)?
+    | 'global' globalattrib? '*'
     ;
 
-attnamelist
-    : NAME attrib (',' NAME attrib)*
+localattnamelist
+    : localattrib? NAME localattrib? (',' NAME localattrib?)*
     ;
 
-attrib
-    : ('<' NAME '>')?
+globalattnamelist
+    : globalattrib? NAME globalattrib? (',' NAME globalattrib?)*
+    ;
+
+localattrib
+    : '<' NAME '>'
+    ;
+
+globalattrib
+    : '<' NAME '>'
     ;
 
 retstat
@@ -92,15 +103,18 @@ exp
     | functiondef
     | prefixexp
     | tableconstructor
-    | <assoc = right> exp ('^') exp
+    | <assoc = right> exp '^' exp
     | ('not' | '#' | '-' | '~') exp
     | exp ('*' | '/' | '%' | '//') exp
     | exp ('+' | '-') exp
-    | <assoc = right> exp ('..') exp
+    | <assoc = right> exp '..' exp
+    | exp ('<<' | '>>') exp
+    | exp '&' exp
+    | exp '~' exp
+    | exp '|' exp
     | exp ('<' | '>' | '<=' | '>=' | '~=' | '==') exp
     | exp ('and') exp
     | exp ('or') exp
-    | exp ('&' | '|' | '~' | '<<' | '>>') exp
     ;
 
 // var ::=  Name | prefixexp '[' exp ']' | prefixexp '.' Name
@@ -140,9 +154,13 @@ funcbody
  * This means that parlist can derive empty.
  */
 parlist
-    : namelist (',' '...')?
-    | '...'
+    : namelist (',' varargparam)?
+    | varargparam
     |
+    ;
+
+varargparam
+    : '...' NAME?
     ;
 
 tableconstructor
