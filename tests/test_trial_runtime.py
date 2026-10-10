@@ -16,7 +16,9 @@ import unittest
 
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
+from fuzzmeter.docker import DockerTimeoutError
 from fuzzmeter.fuzzers.models import OutputPaths
 from fuzzmeter.trial.models import TrialConfig
 from fuzzmeter.trial.runtime import TrialContainer
@@ -32,6 +34,19 @@ class _StoppedDocker:
 
     def wait(self, container_name: str, timeout_s: int | None = None) -> int:
         return 17
+
+
+class _UnansweringDocker(_StoppedDocker):
+    '''Leave the given number of polls unanswered, then report the container stopped.'''
+
+    def __init__(self, unanswered: int) -> None:
+        self.unanswered = unanswered
+
+    def is_running(self, container_name: str) -> bool:
+        if self.unanswered:
+            self.unanswered -= 1
+            raise DockerTimeoutError('docker inspect timed out')
+        return False
 
 
 class _StartingDocker:
@@ -161,6 +176,30 @@ class TrialRuntimeTest(unittest.TestCase):
 
             self.assertIn('container exited before the configured deadline', log_path.read_text(encoding='utf-8'))
             self.assertIn('log tail', log_path.read_text(encoding='utf-8'))
+
+    def test_monitor_until_deadline_tolerates_unanswered_polls(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            log_path = root / 'fuzzer.log'
+            log_path.touch()
+            runtime = TrialContainer(
+                docker_runtime=_DockerRuntimeStub(fuzzer_dirs={'aflplusplus': root / 'aflplusplus'}, out_root=root),
+                container_name='container',
+                config=_trial_config(root),
+                run_dir=root,
+                input_corpus_dir=root,
+                fuzzer_log=log_path,
+                start_ts=int(time.time()),
+            )
+
+            with patch('fuzzmeter.trial.runtime.POLL_INTERVAL_S', 0), patch('fuzzmeter.trial.runtime.MAX_FAILED_POLLS', 3):
+                runtime.docker = _UnansweringDocker(2)
+                with self.assertRaisesRegex(RuntimeError, 'exited before the configured deadline'):
+                    runtime.monitor_until_deadline()
+
+                runtime.docker = _UnansweringDocker(3)
+                with self.assertRaises(DockerTimeoutError):
+                    runtime.monitor_until_deadline()
 
     def test_start_passes_target_timeout_to_fuzzer_environment(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

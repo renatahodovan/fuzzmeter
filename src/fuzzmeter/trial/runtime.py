@@ -18,10 +18,17 @@ import time
 from pathlib import Path
 from typing import ClassVar
 
-from ..docker import ContainerSpec, DockerClient, DockerRuntime
+from ..docker import ContainerSpec, DockerClient, DockerRuntime, DockerTimeoutError
 from .models import FUZZ_DIR, FUZZER_LOG, TrialConfig
 
 LOG = logging.getLogger(__name__)
+
+# Every running trial asks the docker daemon whether its container still runs, so the interval
+# multiplies with the number of trials into the load of the daemon.
+POLL_INTERVAL_S = 5
+# A daemon that is slow to answer is not a stopped container: only so many unanswered polls in a
+# row fail the trial.
+MAX_FAILED_POLLS = 10
 
 
 class TrialContainer:
@@ -58,10 +65,24 @@ class TrialContainer:
     ) -> None:
         '''Wait until a trial container stops, times out, or receives a stop signal.'''
         deadline = time.time() + self.cfg.trial_timeout
-        while time.time() < deadline and self.docker.is_running(self.container_name):
-            if stop_event is not None and stop_event.is_set():
+        failed_polls = 0
+        while time.time() < deadline:
+            try:
+                running = self.docker.is_running(self.container_name)
+                failed_polls = 0
+            except DockerTimeoutError:
+                failed_polls += 1
+                if failed_polls == MAX_FAILED_POLLS:
+                    raise
+                LOG.warning('Docker did not answer whether %s is running (%d/%d)', self.container_name, failed_polls, MAX_FAILED_POLLS)
+                running = True
+            if not running:
                 break
-            time.sleep(0.5)
+            wait_s = min(POLL_INTERVAL_S, max(0.0, deadline - time.time()))
+            if stop_event is None:
+                time.sleep(wait_s)
+            elif stop_event.wait(wait_s):
+                break
         if stop_event is not None and stop_event.is_set():
             return
         if time.time() >= deadline:
