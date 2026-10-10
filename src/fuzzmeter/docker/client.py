@@ -25,6 +25,11 @@ logger = logging.getLogger(__name__)
 # containers that do the actual measuring and for cleanup that has to complete.
 DEFAULT_DOCKER_TIMEOUT_S = 30
 
+# A detached docker run returns only when the container has started. The daemon takes longer for
+# that than for a query when many containers start together or the disk of its storage is busy,
+# without being wedged, so a run gets more time before it counts as a failure.
+DOCKER_START_TIMEOUT_S = 300
+
 # docker cp reports a missing source path with one of these, depending on the Docker version.
 _MISSING_PATH_MARKERS = ('Could not find the file', 'No such container:path')
 
@@ -118,7 +123,7 @@ class DockerClient:
         if spec.args:
             cmd += spec.args
 
-        return self._run(cmd, check=True, capture=True).stdout.strip()
+        return self._run(cmd, check=True, capture=True, timeout_s=DOCKER_START_TIMEOUT_S).stdout.strip()
 
     def run(
         self,

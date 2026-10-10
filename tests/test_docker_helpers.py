@@ -19,9 +19,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import call, patch
 
 from fuzzmeter.config.models import Benchmark, CampaignCase, Fuzzer, FuzzTarget
-from fuzzmeter.docker import DockerClient, DockerImagePathMissingError, DockerTimeoutError
+from fuzzmeter.docker import ContainerSpec, DockerClient, DockerImagePathMissingError, DockerTimeoutError
 from fuzzmeter.docker.bake import _entry_args, generate_run_bake_hcl
-from fuzzmeter.docker.client import DEFAULT_DOCKER_TIMEOUT_S
+from fuzzmeter.docker.client import DEFAULT_DOCKER_TIMEOUT_S, DOCKER_START_TIMEOUT_S
 from fuzzmeter.docker.runtime import DockerRuntime
 from tests.support.bake import target_block
 
@@ -454,6 +454,10 @@ class DockerHelperTest(unittest.TestCase):
             run.reset_mock()
             client.is_running('c1')
             self.assertEqual(DEFAULT_DOCKER_TIMEOUT_S, run.call_args.kwargs['timeout'])
+
+            run.reset_mock()
+            client.start(ContainerSpec(image='img', name='c1'))
+            self.assertEqual(DOCKER_START_TIMEOUT_S, run.call_args.kwargs['timeout'])
 
     def test_control_plane_timeout_raises_docker_timeout_error(self) -> None:
         """Verify a wedged control-plane command fails with a distinct error."""
