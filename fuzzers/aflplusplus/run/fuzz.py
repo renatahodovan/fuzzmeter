@@ -38,8 +38,9 @@ def fuzz(input_corpus,
          skip=False,
          no_cmplog=False):  # pylint: disable=too-many-arguments
     """Run fuzzer."""
-    # Calculate CmpLog binary path from the instrumented target binary.
-    target_binary_directory = os.path.dirname(target_binary)
+    # The target binary is a copy taken out of the runner image, whose /out still holds what the
+    # build put next to it, the CmpLog build among them.
+    target_binary_directory = '/out'
     cmplog_target_binary_directory = (
         get_cmplog_build_directory(target_binary_directory))
     target_binary_name = os.path.basename(target_binary)
