@@ -347,6 +347,53 @@ class SnapshotCollectorTest(unittest.TestCase):
             self.assertEqual(1, snapshot['crashes'])
             warning.assert_called_once()
 
+    def test_late_tick_snapshots_trial_at_its_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            db = DB.open(db_path)
+            ensure_schema(db)
+            db.exec('INSERT INTO runs(run_id, created_ts, config_src) VALUES(?,?,?)', ('run-1', 1, 'config'))
+            db.exec(
+                '''
+                INSERT INTO trials(trial_id, run_id, fuzzer, benchmark, fuzz_target, rep, status, started_ts)
+                VALUES(?,?,?,?,?,?,?,?)
+                ''',
+                (1, 'run-1', 'aflplusplus', 'bench', 'target', 0, 'done', 0),
+            )
+            db.close()
+
+            trial = _active_trial(root, started_ts=0)
+            cutoffs = []
+
+            def detect_files(*, end_ts, **_kwargs):
+                cutoffs.append(end_ts)
+                return []
+
+            with patch('fuzzmeter.snapshot.collector._read_stats', return_value={}) as read_stats, \
+                 patch('fuzzmeter.snapshot.collector._read_custom_metrics', return_value=None), \
+                 patch('fuzzmeter.snapshot.collector.repro_ingest.detect_new_files', side_effect=detect_files), \
+                 patch('fuzzmeter.snapshot.collector.repro_ingest.prepare_input_sets', return_value=[[], []]), \
+                 patch('fuzzmeter.snapshot.collector.db_snapshot.copy_seed_baseline_coverage_fields'):
+                collect_snapshots(
+                    db_path=db_path,
+                    run_id='run-1',
+                    docker_runtime=None,
+                    due=[(trial, 1, 1000)],
+                    replay_mode=False,
+                    jobs=1,
+                )
+
+            db = DB.open(db_path)
+            try:
+                snapshot = db.q('SELECT * FROM snapshots WHERE trial_id=? AND idx=?', (1, 1))[0]
+            finally:
+                db.close()
+
+            self.assertEqual([1000, 1000], cutoffs)
+            self.assertEqual(300, snapshot['ts'])
+            self.assertEqual(300, read_stats.call_args.kwargs['tick_ts'])
+
     def test_collect_trial_snapshot_uses_tick_time_for_replay_file_cutoff(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
