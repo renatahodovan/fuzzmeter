@@ -2,6 +2,9 @@ parent: aflplusplus
 source_dependencies:
   - grammarinator
 build:
+  # No cmplog: redqueen would mutate the encoded trees.
+  build_modes:
+    - tracepc
   seed_cache:
     enabled: true
     version: 1
