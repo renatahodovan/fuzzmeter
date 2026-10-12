@@ -61,6 +61,7 @@ class FuzzerModule:
                 if resolved.hangs_root is None
                 else self._to_relative_under_root(live_out, resolved.hangs_root)
             ),
+            non_crash_prefixes=resolved.non_crash_prefixes,
         )
 
     def stats(self, trial_root: Path, *, cutoff_elapsed_s: int | None = None) -> dict[str, Any]:
@@ -128,6 +129,7 @@ class FuzzerModule:
                 corpus_root=resolve(out.get('corpus_root')) or (live_out / 'corpus'),
                 crashes_root=resolve(out.get('crashes_root')) or (live_out / 'crashes'),
                 hangs_root=resolve(out.get('hangs_root')),
+                non_crash_prefixes=tuple(out.get('non_crash_prefixes', ())),
             )
 
         if isinstance(out, (tuple, list)) and len(out) in (2, 3):

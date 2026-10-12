@@ -152,6 +152,11 @@ def _collect_trial_input_files(
             if replay_mode
             else repro_ingest.detect_new_files(kind=kind, src_root=src_root, start_ts=start_ts, end_ts=end_ts)
         )
+        if kind == 'crashes':
+            input_files[kind] = [
+                file for file in input_files[kind]
+                if not Path(file.rel_path).name.startswith(trial.config.output_paths.non_crash_prefixes)
+            ]
 
         LOG.debug(
             f'\t\tDetected {len(input_files[kind])} new {kind} files for trial {trial.config.trial_key} '

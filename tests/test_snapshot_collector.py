@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import tempfile
 import threading
@@ -393,6 +394,60 @@ class SnapshotCollectorTest(unittest.TestCase):
             self.assertEqual([1000, 1000], cutoffs)
             self.assertEqual(300, snapshot['ts'])
             self.assertEqual(300, read_stats.call_args.kwargs['tick_ts'])
+
+    def test_collect_trial_snapshot_skips_files_that_are_not_crashes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            db = DB.open(db_path)
+            ensure_schema(db)
+            db.exec('INSERT INTO runs(run_id, created_ts, config_src) VALUES(?,?,?)', ('run-1', 1, 'config'))
+            db.exec(
+                '''
+                INSERT INTO trials(trial_id, run_id, fuzzer, benchmark, fuzz_target, rep, status, started_ts)
+                VALUES(?,?,?,?,?,?,?,?)
+                ''',
+                (1, 'run-1', 'aflplusplus', 'bench', 'target', 0, 'running', 0),
+            )
+            db.close()
+
+            trial = _active_trial(root, started_ts=0)
+            output_paths = dataclasses.replace(trial.config.output_paths, non_crash_prefixes=('timeout-', 'oom-'))
+            trial = dataclasses.replace(trial, config=dataclasses.replace(trial.config, output_paths=output_paths))
+            detected_crashes = [
+                DetectedFile(rel_path=name, abs_src=root / name, mtime_ns=1)
+                for name in ('crash-1', 'timeout-2', 'oom-3')
+            ]
+
+            def detect_files(*, kind, **_kwargs):
+                return [] if kind == 'corpus' else detected_crashes
+
+            with patch('fuzzmeter.snapshot.collector._read_stats', return_value={}), \
+                 patch('fuzzmeter.snapshot.collector._read_custom_metrics', return_value=None), \
+                 patch('fuzzmeter.snapshot.collector.repro_ingest.detect_new_files', side_effect=detect_files), \
+                 patch(
+                     'fuzzmeter.snapshot.collector.repro_ingest.prepare_input_sets',
+                     return_value=[[], []],
+                 ) as prepare, \
+                 patch('fuzzmeter.snapshot.collector.db_snapshot.copy_seed_baseline_coverage_fields'):
+                collect_snapshots(
+                    db_path=db_path,
+                    run_id='run-1',
+                    docker_runtime=None,
+                    due=[(trial, 1, 100)],
+                    replay_mode=False,
+                    jobs=1,
+                )
+
+            db = DB.open(db_path)
+            try:
+                snapshot = db.q('SELECT * FROM snapshots WHERE trial_id=? AND idx=?', (1, 1))[0]
+            finally:
+                db.close()
+
+            crash_set = prepare.call_args.kwargs['input_sets'][1]
+            self.assertEqual(('crash-1',), tuple(file.rel_path for file in crash_set.input_files))
+            self.assertEqual(1, snapshot['crashes'])
 
     def test_collect_trial_snapshot_uses_tick_time_for_replay_file_cutoff(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

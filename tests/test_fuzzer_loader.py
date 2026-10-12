@@ -36,6 +36,14 @@ class FuzzerLoaderTest(unittest.TestCase):
 
         self.assertEqual({'nested': [1, 'two']}, payload)
 
+    def test_libfuzzer_artifacts_of_timeouts_and_ooms_are_not_crashes(self) -> None:
+        fuzzers_root = Path(__file__).resolve().parents[1] / 'fuzzers'
+
+        output_paths = FuzzerLoader({'libfuzzer': fuzzers_root / 'libfuzzer'}).load('libfuzzer').output_paths_relative()
+
+        self.assertEqual(Path('crashes'), output_paths.crashes_root)
+        self.assertEqual(('timeout-', 'oom-', 'slow-unit-'), output_paths.non_crash_prefixes)
+
     def test_cross_fuzzer_imports_use_configured_root_namespace(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fuzzers_root = Path(tmp) / 'external-fuzzer-root'

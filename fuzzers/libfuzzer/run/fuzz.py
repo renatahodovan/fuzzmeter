@@ -77,6 +77,8 @@ def get_output_paths(live_out: Path) -> Dict[str, Any]:
         'corpus_root': p / 'corpus',
         'crashes_root': p / 'crashes',
         'hangs_root': p / 'hangs',
+        # The artifacts of timeouts, OOMs and slow units go to the crashes as well.
+        'non_crash_prefixes': ('timeout-', 'oom-', 'slow-unit-'),
     }
 
 # #73348: cov: 44138 ft: 40833 corp: 1553 exec/s: 2237 oom/timeout/crash: 0/0/1 time: 52s job: 8 dft_time: 0
