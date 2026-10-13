@@ -45,7 +45,7 @@ options {
 
 // Insert here @header for C++ lexer.
 
-HashBangLine      :                           { self.IsStartOfFile()}? '#!' ~[\r\n\u2028\u2029]*; // only allowed at start
+HashBangLine      :                           '#!' { self.IsStartOfFile()}? ~[\r\n\u2028\u2029]*; // only allowed at start
 MultiLineComment  : '/*' .*? '*/'             -> channel(HIDDEN);
 SingleLineComment : '//' ~[\r\n\u2028\u2029]* -> channel(HIDDEN);
 RegularExpressionLiteral:
@@ -57,7 +57,7 @@ CloseBracket               : ']';
 OpenParen                  : '(';
 CloseParen                 : ')';
 OpenBrace                  : '{' {self.ProcessOpenBrace();};
-TemplateCloseBrace         :     {self.IsInTemplateString()}? '}' -> popMode;
+TemplateCloseBrace         :     '}' {self.IsInTemplateString()}? -> popMode;
 CloseBrace                 : '}' {self.ProcessCloseBrace();};
 SemiColon                  : ';';
 Comma                      : ',';

@@ -56,7 +56,7 @@ CloseBracket               : ']';
 OpenParen                  : '(';
 CloseParen                 : ')';
 OpenBrace                  : '{' {self.ProcessOpenBrace();};
-TemplateCloseBrace         :     {self.IsInTemplateString()}? '}' -> popMode;
+TemplateCloseBrace         :     '}' {self.IsInTemplateString()}? -> popMode;
 CloseBrace                 : '}' {self.ProcessCloseBrace();};
 SemiColon                  : ';';
 Comma                      : ',';
