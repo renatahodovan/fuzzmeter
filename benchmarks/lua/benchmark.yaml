@@ -88,4 +88,9 @@ fuzz_targets:
             ANTLR_GRAMMARS:
               - grammarinator/LuaLexer.g4
               - grammarinator/LuaParser.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/LuaLexer.g4
+              - grammarinator/LuaParser.g4
+              - grammarinator/LuaLexerBase.py
+              - grammarinator/LuaParserBase.py
             LIBAFL_NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/lua.py

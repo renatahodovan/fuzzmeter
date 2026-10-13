@@ -77,3 +77,6 @@ fuzz_targets:
             ANTLR_GRAMMARS:
               - grammarinator/SQLiteLexer.g4
               - grammarinator/SQLiteParser.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/SQLiteLexer.g4
+              - grammarinator/SQLiteParser.g4
