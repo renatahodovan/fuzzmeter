@@ -26,7 +26,7 @@ MUTATOR_COLORS = [
 def build_extra_sections(ctx: ReportingContext) -> list[ExtraSection]:
     '''Build the AFL mutator usefulness chart from persisted snapshot metrics.'''
 
-    series, _ = _mutator_report(ctx)
+    series, _ = mutator_report(ctx)
     if not series:
         return []
     return [
@@ -51,11 +51,13 @@ def build_extra_sections(ctx: ReportingContext) -> list[ExtraSection]:
 def build_debug_info(ctx: ReportingContext) -> dict[str, Any]:
     '''Describe AFL mutator chart bucketing and rendered series counts.'''
 
-    _, debug = _mutator_report(ctx)
+    _, debug = mutator_report(ctx)
     return debug
 
 
-def _mutator_report(ctx: ReportingContext) -> tuple[list[ChartSeries], dict[str, int | None]]:
+def mutator_report(ctx: ReportingContext) -> tuple[list[ChartSeries], dict[str, int | None]]:
+    '''Return the share of each mutator in the new corpus entries over time and its bucketing.'''
+
     trial_histories = []
     for trial in ctx.trials:
         trial_history = []

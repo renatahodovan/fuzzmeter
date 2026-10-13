@@ -47,8 +47,26 @@ class BlackBoxFuzzerTest(unittest.TestCase):
 
             with patch.object(fuzzer, '_run_target', side_effect=run_target), self.assertRaises(KeyboardInterrupt):
                 fuzzer.run()
+            corpus = sorted(path.name for path in fuzzer.corpus_dir.iterdir())
 
         self.assertEqual(['seed a', 'seed b', 'generated'], ran)
+        # The corpus keeps the names of the seeds and of the generated inputs after its ids.
+        self.assertEqual(['id:000000,a', 'id:000001,b', 'id:000002,test'], corpus)
+
+    def test_corpus_names_keep_within_the_length_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            fuzzer = BlackBoxFuzzer(
+                generator_command=['true'],
+                input_corpus=str(Path(tmp_dir) / 'in'),
+                input_mode='file',
+                output_corpus=str(Path(tmp_dir) / 'out'),
+                target_command=['true'],
+                batch_size=1,
+            )
+            name = fuzzer._next_corpus_path('\u00e9' * 200).name
+
+        self.assertEqual(255, len(name.encode('utf-8', 'surrogateescape')))
+        self.assertTrue(name.startswith('id:000000,\u00e9'))
 
     def test_input_mode_of_the_fuzz_target_decides_how_the_target_runs(self) -> None:
         for input_mode, command in (

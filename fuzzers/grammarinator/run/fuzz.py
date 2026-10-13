@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shlex
 import shutil
 import zipfile
 
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +24,8 @@ from fuzzers.blackbox.run import fuzz as blackbox_fuzzer
 from fuzzmeter.resources.instrumentation import utils
 
 LOG = logging.getLogger(__name__)
+# The operation (generation, mutator or recombiner) that made an input, in its corpus name.
+_OPERATION_RE = re.compile(r',op=([^,]+)')
 
 
 def fuzz(input_corpus: str, output_corpus: str, target_binary: str, input_mode: str) -> None:
@@ -49,6 +53,22 @@ def get_stats(trial_root: Path) -> dict[str, Any]:
 def get_stats_until(trial_root: Path, *, cutoff_elapsed_s: int | None = None) -> dict[str, Any]:
     '''Return persisted blackbox statistics up to the selected elapsed time.'''
     return blackbox_fuzzer.get_stats_until(trial_root, cutoff_elapsed_s=cutoff_elapsed_s)
+
+
+def get_custom_metrics(
+    trial_root: Path,
+    *,
+    snapshot_dir: Path,
+    cutoff_elapsed_s: int | None = None,
+) -> dict[str, Any] | None:
+    '''Return the counts of the operations that made the new corpus inputs of a snapshot.'''
+    del trial_root, cutoff_elapsed_s
+    counts = Counter(
+        match.group(1)
+        for path in (Path(snapshot_dir) / 'corpus').rglob('*')
+        if path.is_file() and (match := _OPERATION_RE.search(path.name))
+    )
+    return {'counts': dict(counts)} if counts else None
 
 
 def snapshot_preprocess_script() -> Path | None:
@@ -88,7 +108,8 @@ def _extract_archive(*, archive: zipfile.ZipFile, out_dir: Path) -> None:
 def _generator_command(population_dir: Path) -> list[str]:
     command = [
         '/out/grammarinator-generate',
-        '--out', '{batch_dir}/test_%d',
+        # Grammarinator names the inputs id={id},src={src},op={op} in a directory.
+        '--out', '{batch_dir}/',
         '-n', '{batch_size}',
         '--population', str(population_dir),
     ]

@@ -123,13 +123,15 @@ class BlackBoxFuzzer:
         subprocess.run(command, check=True, timeout=self.generator_timeout_s)
 
     def _copy_to_corpus(self, generated_path: Path) -> Path:
-        corpus_path = self._next_corpus_path()
+        corpus_path = self._next_corpus_path(generated_path.name)
         shutil.copy2(generated_path, corpus_path)
         return corpus_path
 
-    def _next_corpus_path(self) -> Path:
+    def _next_corpus_path(self, name: str) -> Path:
         while True:
-            corpus_path = self.corpus_dir / f'id:{self.next_corpus_id:06d}'
+            # The corpus keeps the name the generator gave the input, which may tell how the
+            # generator made it, after the id, within the length limit of file names.
+            corpus_path = self.corpus_dir / os.fsdecode(os.fsencode(f'id:{self.next_corpus_id:06d},{name}')[:255])
             self.next_corpus_id += 1
             if not corpus_path.exists():
                 return corpus_path
