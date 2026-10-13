@@ -54,6 +54,11 @@ fuzz_targets:
             ANTLR_GRAMMARS:
               - grammarinator/LuaLexer.g4
               - grammarinator/LuaParser.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/LuaLexer.g4
+              - grammarinator/LuaParser.g4
+              - grammarinator/LuaLexerBase.py
+              - grammarinator/LuaParserBase.py
       gramatron:
         # The converted grammar has no Gramatron automaton: Gramatron's GNF conversion runs
         # out of memory on it, so only the native variant can be built.

@@ -54,6 +54,11 @@ fuzz_targets:
             ANTLR_GRAMMARS:
               - grammarinator/JavaScriptLexer.g4
               - grammarinator/generate/JavaScriptParser.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/JavaScriptParser.g4
+              - grammarinator/JavaScriptLexerBase.py
+              - grammarinator/JavaScriptParserBase.py
             GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/javascript.json
       gramatron:
         # The converted grammar has no Gramatron automaton: Gramatron's GNF conversion runs

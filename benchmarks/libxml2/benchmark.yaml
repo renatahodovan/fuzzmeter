@@ -56,6 +56,9 @@ fuzz_targets:
             ANTLR_GRAMMARS:
               - grammarinator/XMLLexer.g4
               - grammarinator/generate_bnf/XMLParser.g4
+            ANTLR_PARSER_GRAMMARS:
+              - grammarinator/XMLLexer.g4
+              - grammarinator/XMLParser.g4
             ANTLR_SPACES: false
       gramatron:
         build:
