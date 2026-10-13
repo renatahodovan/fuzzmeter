@@ -591,6 +591,10 @@ Identifier: IdentifierStart IdentifierPart*
     | 'v48'
     | 'v49'
     | 'v50';
+
+// A private name is a single token: no whitespace may separate '#' from the name.
+PrivateIdentifier: '#' Identifier;
+
 /// String Literals
 StringLiteral:
     ('"' DoubleStringCharacter* '"' | '\'' SingleStringCharacter* '\'') {self.ProcessStringLiteral();}

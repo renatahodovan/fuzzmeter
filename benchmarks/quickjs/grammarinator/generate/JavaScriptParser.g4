@@ -256,7 +256,7 @@ classElementName
     ;
 
 privateIdentifier
-    : '#' identifierName
+    : PrivateIdentifier
     ;
 
 formalParameterList
@@ -328,7 +328,7 @@ singleExpression
     | singleExpression '?.' arguments                  # OptionalArgumentsExpression
     | singleExpression '?.' singleExpression            # OptionalChainExpression  // 2
     | singleExpression '?.'? '[' expressionSequence ']' # MemberIndexExpression  // 3
-    | singleExpression '?'? '.' '#'? identifierName     # MemberDotExpression  // 4
+    | singleExpression '?'? '.' (privateIdentifier | identifierName)  # MemberDotExpression  // 4
     // Split to try `new Date()` first, then `new Date`.
     | New identifier arguments                                             # NewExpression  // 5
     | New singleExpression arguments                                       # NewExpression  // 6
