@@ -33,7 +33,6 @@ def fuzz(input_corpus: str, output_corpus: str, target_binary: str, input_mode: 
         target_binary=target_binary,
         input_mode=input_mode,
         generator_command=_generator_command(population_dir),
-        target_args=['-runs=1', '@@'],
     )
 
 

@@ -176,19 +176,26 @@ def fuzz_blackbox(
     target_binary: str,
     input_mode: str,
     generator_command: list[str] | None = None,
-    target_args: list[str] | None = None,
 ) -> None:
-    '''Run a configured blackbox generator against the selected target.'''
+    '''Run a configured blackbox generator against the selected target.
+
+    The input mode of the fuzz target tells how the target is run. A target that runs its
+    inputs in process is a libFuzzer binary, and a target that reads its input from a file or
+    from its standard input runs as it is, one process per input either way.
+    '''
     utils.apply_configured_env(utils.get_runtime_env())
     generator_cfg = _config_section('generator')
     target_cfg = _config_section('target')
+    in_process = input_mode == 'in_process'
+    # A target with file input gets the input as its last argument, see _target_command.
+    target_args = ['-runs=1', '@@'] if in_process else []
 
     fuzzer = BlackBoxFuzzer(
         generator_command=_configured_command(generator_cfg, generator_command),
         input_corpus=input_corpus,
         input_mode=input_mode,
         output_corpus=output_corpus,
-        target_command=_configured_target_command(target_cfg, target_binary, target_args or []),
+        target_command=_configured_target_command(target_cfg, target_binary, target_args),
         batch_size=_configured_batch_size(generator_cfg),
         generator_timeout_s=_optional_float(generator_cfg.get('timeout_s')),
         target_timeout_s=_configured_target_timeout(target_cfg),
@@ -339,6 +346,6 @@ def _target_command(command: list[str], *, input_path: Path, input_mode: str) ->
 
 
 def _stdin_data(input_path: Path, input_mode: str) -> bytes | None:
-    if input_mode == 'file':
+    if input_mode != 'stdin':
         return None
     return input_path.read_bytes()

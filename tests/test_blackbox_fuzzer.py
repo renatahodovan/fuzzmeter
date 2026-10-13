@@ -13,13 +13,15 @@ import tempfile
 import unittest
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
+from fuzzers.blackbox.run import fuzz as blackbox_fuzzer
 from fuzzers.blackbox.run.fuzz import BlackBoxFuzzer
 
 
 class BlackBoxFuzzerTest(unittest.TestCase):
-    '''Verify the order in which a blackbox fuzzer runs its inputs.'''
+    '''Verify how a blackbox fuzzer runs its inputs and its target.'''
 
     def test_seeds_run_before_the_generated_inputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -47,6 +49,23 @@ class BlackBoxFuzzerTest(unittest.TestCase):
                 fuzzer.run()
 
         self.assertEqual(['seed a', 'seed b', 'generated'], ran)
+
+    def test_input_mode_of_the_fuzz_target_decides_how_the_target_runs(self) -> None:
+        for input_mode, command in (
+            ('in_process', ['target', '-runs=1', '@@']),
+            ('file', ['target']),
+            ('stdin', ['target']),
+        ):
+            with self.subTest(input_mode=input_mode):
+                self.assertEqual(command, self._fuzz_blackbox(input_mode, {}).call_args.kwargs['target_command'])
+
+    @staticmethod
+    def _fuzz_blackbox(input_mode: str, target_config: dict) -> Any:
+        config = {'runtime': {'generator': {'command': ['generate']}, 'target': target_config}}
+        with patch.object(blackbox_fuzzer.utils, 'get_fuzzer_config', return_value=config), \
+                patch.object(blackbox_fuzzer, 'BlackBoxFuzzer') as fuzzer_class:
+            blackbox_fuzzer.fuzz_blackbox(input_corpus='in', output_corpus='out', target_binary='target', input_mode=input_mode)
+        return fuzzer_class
 
 
 if __name__ == '__main__':
