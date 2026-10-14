@@ -37,8 +37,9 @@ def run_one_trial(
     config: TrialConfig,
     scheduler: SnapshotScheduler | None,
     stop_event: threading.Event | None = None,
+    cpus: str | None = None,
 ) -> None:
-    LOG.info('Start fuzzing in %s', run_dir)
+    LOG.info('Start fuzzing in %s%s', run_dir, f' on CPUs {cpus}' if cpus else '')
     layout, host_input_corpus_dir = prepare_live_workspace(run_dir=run_dir, cfg=config)
     start_ts = int(time.time())
 
@@ -69,6 +70,7 @@ def run_one_trial(
         input_corpus_dir=host_input_corpus_dir,
         fuzzer_log=layout.fuzzer_log,
         start_ts=start_ts,
+        cpus=cpus,
     )
     trial = TrialInstance(
         db_id=trial_db_id,

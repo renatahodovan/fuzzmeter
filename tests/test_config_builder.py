@@ -676,6 +676,21 @@ fuzz_targets:
 
         self.assertEqual(7, config.settings.snapshot_export_every_ticks)
 
+    def test_trials_are_pinned_only_when_configured(self) -> None:
+        """Verify that run.cpus_per_trial is optional and must be positive."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'plain', '')
+            _write_benchmark(root, 'jerryscript', 'jerry')
+
+            def load(run: str):
+                return _load_campaign_config(root, f'run:\n{run}fuzzers:\n  - plain\nfuzz_targets:\n  - jerryscript:jerry\n')
+
+            self.assertIsNone(load('  time_seconds: 600\n').settings.cpus_per_trial)
+            self.assertEqual(2, load('  cpus_per_trial: 2\n').settings.cpus_per_trial)
+            with self.assertRaises(ValueError):
+                load('  cpus_per_trial: 0\n')
+
     def test_multi_target_benchmark_loads_requested_target(self) -> None:
         """Verify that multi-target benchmark configs resolve the requested target key."""
         with tempfile.TemporaryDirectory() as tmp_dir:

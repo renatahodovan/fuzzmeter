@@ -26,6 +26,9 @@ class DockerRuntime:
     run_id: str
     memory: str | None
     memory_swap: str | None
+    # CPUs of the measurement containers (coverage, crash reproduction, snapshot decoding), or None
+    # to let them use any.
+    measurement_cpus: str | None = None
 
     def out_volume_mount(self, container_path: str = '/tmp/fuzzmeter/out') -> str:
         '''Return the shared output volume mount specification.'''
@@ -49,6 +52,8 @@ class DockerRuntime:
         env = os.environ.copy()
         env['FM_OUT_SRC'] = self.out_src
         env['FM_LOG_LEVEL'] = os.environ['FM_LOG_LEVEL']
+        if self.measurement_cpus:
+            env['FM_MEASUREMENT_CPUS'] = self.measurement_cpus
         roots = os.pathsep.join(sorted({str(path.parent) for path in self.fuzzer_dirs.values()}))
         if roots:
             env['PYTHONPATH'] = roots if not env.get('PYTHONPATH') else f'{roots}{os.pathsep}{env["PYTHONPATH"]}'

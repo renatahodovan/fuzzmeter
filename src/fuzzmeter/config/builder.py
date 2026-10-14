@@ -135,7 +135,7 @@ def _load_campaign_settings(data: dict[str, Any]) -> CampaignSettings:
         raise TypeError('Campaign build configuration must be a mapping.')
 
     unknown_run_keys = set(run_data) - {
-        'memory', 'memory_swap', 'parallel_jobs', 'repetitions', 'snapshot', 'time_seconds',
+        'cpus_per_trial', 'memory', 'memory_swap', 'parallel_jobs', 'repetitions', 'snapshot', 'time_seconds',
     }
     if unknown_run_keys:
         LOG.warning('Unknown campaign run keys: %s', ', '.join(sorted(map(str, unknown_run_keys))))
@@ -169,6 +169,10 @@ def _load_campaign_settings(data: dict[str, Any]) -> CampaignSettings:
         ),
         memory=run_data.get('memory', '') or None,
         memory_swap=run_data.get('memory_swap', '') or None,
+        cpus_per_trial=(
+            None if run_data.get('cpus_per_trial') is None
+            else _normalized_int_value('cpus_per_trial', run_data['cpus_per_trial'], 1)
+        ),
     )
 
 

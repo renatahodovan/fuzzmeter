@@ -47,8 +47,10 @@ class TrialContainer:
         input_corpus_dir: Path,
         fuzzer_log: Path,
         start_ts: int,
+        cpus: str | None = None,
     ) -> None:
         self.docker = DockerClient(docker_runtime)
+        self.cpus = cpus
         self.container_name = container_name
         self.cfg = config
         self.run_dir = Path(run_dir)
@@ -158,6 +160,7 @@ class TrialContainer:
                     kind='trial',
                     trial_key=self.cfg.trial_key,
                     init=True,
+                    cpuset_cpus=self.cpus,
                 )
             )
         time.sleep(0.5)

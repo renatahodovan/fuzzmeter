@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import logging
 import os
+import queue
 import threading
 import time
 import uuid
 
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from pathlib import Path
 from typing import TypeVar
 
@@ -30,6 +32,7 @@ from ..trial.builder import plan_trials
 from ..trial.models import ReplayTrialConfig, TrialConfig
 from ..trial.replay import prepare_replay_trial
 from ..trial.runner import run_one_trial
+from .cpus import physical_cores
 from .shutdown import RunShutdown, cleanup_containers
 
 LOG = logging.getLogger(__name__)
@@ -166,6 +169,31 @@ def _run_live_experiment(
         total_jobs=campaign_config.settings.parallel_jobs,
         snapshot_jobs=campaign_config.settings.snapshot_jobs,
     )
+    trial_cpus: list[str | None] = [None] * trial_workers
+    cpus_per_trial = campaign_config.settings.cpus_per_trial
+    if cpus_per_trial:
+        # A trial gets the first logical CPU of each of its physical cores, so no other trial
+        # shares them through their hyperthreads, and only as many trials run as there are cores.
+        # The measurement gets the first cores, one for each snapshot job, with all their
+        # hyperthreads, so that it neither slows the trials down nor waits for them.
+        cores = physical_cores()
+        if snap_jobs:
+            measurement_cores, cores = cores[:snap_jobs], cores[snap_jobs:]
+            docker_runtime = replace(
+                docker_runtime,
+                measurement_cpus=','.join(str(cpu) for core in measurement_cores for cpu in core),
+            )
+            LOG.info('Measuring on CPUs %s', docker_runtime.measurement_cpus)
+        trial_workers = min(trial_workers, len(cores) // cpus_per_trial)
+        if not trial_workers:
+            raise ValueError(f'The host has {len(cores)} physical cores, fewer than run.cpus_per_trial={cpus_per_trial}')
+        trial_cpus = [
+            ','.join(str(core[0]) for core in cores[slot * cpus_per_trial:(slot + 1) * cpus_per_trial])
+            for slot in range(trial_workers)
+        ]
+    free_trial_cpus: queue.SimpleQueue[str | None] = queue.SimpleQueue()
+    for cpus in trial_cpus:
+        free_trial_cpus.put(cpus)
     LOG.info(
         'Using trial_workers=%s snapshot_jobs=%s (parallel_jobs=%s)',
         trial_workers,
@@ -196,15 +224,11 @@ def _run_live_experiment(
     futures: list[Future[None]] = []
     interrupted = False
 
-    LOG.info('Planned trials: %d', len(trial_configs))
-
-    if scheduler_thread is not None:
-        scheduler_thread.start()
-    try:
-        executor = ThreadPoolExecutor(max_workers=trial_workers)
-        futures = [
-            executor.submit(
-                run_one_trial,
+    def run_trial_on_free_cpus(cfg: TrialConfig) -> None:
+        # Every worker of the pool holds one set of CPUs while its trial runs.
+        cpus = free_trial_cpus.get()
+        try:
+            run_one_trial(
                 docker_runtime=docker_runtime,
                 db_path=db_path,
                 run_dir=run_dir,
@@ -212,9 +236,18 @@ def _run_live_experiment(
                 config=cfg,
                 scheduler=scheduler,
                 stop_event=stop_event,
+                cpus=cpus,
             )
-            for cfg in trial_configs
-        ]
+        finally:
+            free_trial_cpus.put(cpus)
+
+    LOG.info('Planned trials: %d', len(trial_configs))
+
+    if scheduler_thread is not None:
+        scheduler_thread.start()
+    try:
+        executor = ThreadPoolExecutor(max_workers=trial_workers)
+        futures = [executor.submit(run_trial_on_free_cpus, cfg) for cfg in trial_configs]
         _wait_for_futures(futures)
         if scheduler is not None:
             scheduler.raise_if_failed()

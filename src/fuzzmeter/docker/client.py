@@ -59,6 +59,7 @@ class ContainerSpec:
     user: str | None = None
     memory: str | None = None
     memory_swap: str | None = None
+    cpuset_cpus: str | None = None
     mounts: dict[Path, str] = field(default_factory=dict)
     mounts_ro: dict[Path, str] = field(default_factory=dict)
     kind: str = 'trial'
@@ -107,6 +108,7 @@ class DockerClient:
             workdir=spec.workdir,
             memory=spec.memory,
             memory_swap=spec.memory_swap,
+            cpuset_cpus=spec.cpuset_cpus,
             read_only_rootfs=spec.read_only_rootfs,
             init=spec.init,
         )
@@ -156,6 +158,7 @@ class DockerClient:
             workdir=workdir,
             memory=memory,
             memory_swap=memory_swap,
+            cpuset_cpus=self.runtime.measurement_cpus if self.runtime else None,
         )
         args.append(image)
         if cmd:
@@ -304,6 +307,7 @@ class DockerClient:
         workdir: str | None = None,
         memory: str | None = None,
         memory_swap: str | None = None,
+        cpuset_cpus: str | None = None,
         read_only_rootfs: bool = False,
         init: bool = False,
     ) -> list[str]:
@@ -324,6 +328,8 @@ class DockerClient:
         resolved_memory_swap = memory_swap or (self.runtime.memory_swap if self.runtime else None)
         if resolved_memory_swap:
             args += ['--memory-swap', resolved_memory_swap]
+        if cpuset_cpus:
+            args += ['--cpuset-cpus', cpuset_cpus]
         if workdir:
             args += ['-w', workdir]
 

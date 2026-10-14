@@ -240,6 +240,16 @@ The most important campaign fields are:
        ones are kept; per-trial coverage is measured on every tick.
    * - ``run.memory`` and ``run.memory_swap``
      - Optional Docker memory limits.
+   * - ``run.cpus_per_trial``
+     - Pin every trial container to this many physical cores of its own
+       (Linux hosts only). A trial gets one logical CPU of each of its cores,
+       so no two trials share a core through its hyperthreads, and at most as
+       many trials run at once as the cores allow, even if
+       ``run.parallel_jobs`` would allow more. The first
+       ``run.snapshot.jobs`` cores, with all their hyperthreads, are left to
+       the measurement containers (coverage, crash reproduction, snapshot
+       decoding), which are pinned to them. Unset, neither the trials nor the
+       measurement are pinned, and they share the CPUs of the host.
 
 Besides ``id``, ``parent``, ``build``, and ``runtime``, a fuzzer entry can
 carry ``allowed_fuzz_targets`` (restrict the entry to some of the campaign fuzz

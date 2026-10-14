@@ -110,6 +110,8 @@ def main() -> None:
             'docker',
             'run',
             '--rm',
+            # The decoding is part of the measurement, which may have CPUs of its own.
+            *(['--cpuset-cpus', os.environ['FM_MEASUREMENT_CPUS']] if os.environ.get('FM_MEASUREMENT_CPUS') else []),
             '-v',
             f'{mount_root}:/data',
             runner_image,

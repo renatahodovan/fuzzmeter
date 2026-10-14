@@ -53,5 +53,33 @@ class GrammarinatorSnapshotPreprocessTest(unittest.TestCase):
             self.assertEqual([], list(input_dir.iterdir()))
 
 
+    def test_decoder_runs_on_the_measurement_cpus(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            snapshot_dir = Path(tmp_dir) / 'snapshot'
+            input_dir = snapshot_dir / 'corpus'
+            input_dir.mkdir(parents=True)
+            (input_dir / 'id:000001').write_text('tree', encoding='utf-8')
+
+            with patch.dict(
+                'os.environ',
+                {
+                    'FM_FUZZER': 'aflplusplus',
+                    'FM_FUZZ_TARGET': 'target',
+                    'FM_RUNNER_IMAGE': 'runner',
+                    'FM_SNAPSHOT_DIR': str(snapshot_dir),
+                    'FM_JOBS': '1',
+                    'FM_MEASUREMENT_CPUS': '0,8',
+                },
+                clear=True,
+            ), patch.object(
+                snapshot_preprocess.subprocess,
+                'run',
+                return_value=SimpleNamespace(returncode=0, stdout='', stderr=''),
+            ) as run:
+                snapshot_preprocess.main()
+
+        command = run.call_args.args[0]
+        self.assertEqual(['docker', 'run', '--rm', '--cpuset-cpus', '0,8'], command[:5])
+
 if __name__ == '__main__':
     unittest.main()

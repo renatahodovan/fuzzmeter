@@ -187,6 +187,8 @@ class CampaignSettings:
     snapshot_export_every_ticks: int = 1
     memory: str | None = None
     memory_swap: str | None = None
+    # Physical cores of its own for every trial, or None to leave the trials unpinned.
+    cpus_per_trial: int | None = None
 
 
 @dataclass(frozen=True)

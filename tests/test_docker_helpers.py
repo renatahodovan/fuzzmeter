@@ -115,6 +115,31 @@ class DockerHelperTest(unittest.TestCase):
             run.call_args_list,
         )
 
+    def test_container_is_pinned_to_its_cpus(self) -> None:
+        args = DockerClient()._common_run_args(kind='trial', env={}, volumes=[], cpuset_cpus='2,3')
+
+        self.assertEqual(['--cpuset-cpus', '2,3'], args[args.index('--cpuset-cpus'):args.index('--cpuset-cpus') + 2])
+        self.assertNotIn('--cpuset-cpus', DockerClient()._common_run_args(kind='trial', env={}, volumes=[]))
+
+    def test_measurement_containers_and_hooks_get_the_measurement_cpus(self) -> None:
+        runtime = DockerRuntime(
+            fuzzer_dirs={},
+            out_src='/out',
+            run_user='1000:1000',
+            run_id='run-1',
+            memory=None,
+            memory_swap=None,
+            measurement_cpus='0,8',
+        )
+        done = subprocess.CompletedProcess([], 0, stdout='', stderr='')
+        with patch.object(DockerClient, '_run', return_value=done) as run:
+            DockerClient(runtime).run(image='coverage', kind='coverage')
+
+        args = run.call_args.args[0]
+        self.assertEqual(['--cpuset-cpus', '0,8'], args[args.index('--cpuset-cpus'):args.index('--cpuset-cpus') + 2])
+        with patch.dict('os.environ', {'FM_LOG_LEVEL': 'INFO'}, clear=True):
+            self.assertEqual('0,8', runtime.hook_env()['FM_MEASUREMENT_CPUS'])
+
     def test_run_raises_distinct_timeout_error(self) -> None:
         with self.assertRaises(DockerTimeoutError):
             DockerClient._run(

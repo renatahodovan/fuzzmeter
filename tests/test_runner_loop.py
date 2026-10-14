@@ -22,6 +22,7 @@ from fuzzmeter.config import CampaignConfig, CampaignSettings
 from fuzzmeter.db import DB, ensure_schema
 from fuzzmeter.db import snapshot as db_snapshot
 from fuzzmeter.db import trials as db_trials
+from fuzzmeter.docker import DockerRuntime
 from fuzzmeter.fuzzers.models import OutputPaths
 from fuzzmeter.repro.ingest import DetectedFile
 from fuzzmeter.run.runner import (
@@ -251,6 +252,54 @@ class RunnerLoopTest(unittest.TestCase):
             run_trial.assert_called_once()
             self.assertIsNone(run_trial.call_args.kwargs['scheduler'])
             self.assertIn('Snapshot collection is disabled', logs.output[0])
+
+    def test_pinned_trials_get_cores_of_their_own(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            run_dir = Path(tmp_dir)
+            config = CampaignConfig(settings=CampaignSettings(parallel_jobs=8, snapshot_jobs=1, cpus_per_trial=2), cases=[])
+            scheduler_kwargs = {}
+            ran_on = []
+
+            def _scheduler_factory(**kwargs):
+                scheduler_kwargs.update(kwargs)
+                return _SchedulerStub()
+
+            with patch('fuzzmeter.run.runner.physical_cores', return_value=[[0, 5], [1, 6], [2, 7], [3, 8], [4, 9]]), \
+                 patch('fuzzmeter.run.runner.SnapshotScheduler', side_effect=_scheduler_factory), \
+                 patch('fuzzmeter.run.runner.run_one_trial', side_effect=lambda **kwargs: ran_on.append(kwargs['cpus'])):
+                _run_live_experiment(
+                    db_path=run_dir / 'state.db',
+                    campaign_config=config,
+                    run_dir=run_dir,
+                    run_id='run',
+                    docker_runtime=DockerRuntime(fuzzer_dirs={}, out_src=str(run_dir), run_user='1000:1000',
+                                                 run_id='run', memory=None, memory_swap=None),
+                    trial_configs=[_trial_config(run_dir, rep_idx=rep) for rep in range(4)],
+                    stop_event=threading.Event(),
+                )
+
+        # The first core, with its hyperthread, is left to the one snapshot job, and the other four
+        # make room for two trials of two cores, whatever the job budget would allow.
+        self.assertEqual('0,5', scheduler_kwargs['docker_runtime'].measurement_cpus)
+        self.assertEqual(2, scheduler_kwargs['trial_workers'])
+        self.assertEqual(4, len(ran_on))
+        self.assertLessEqual(set(ran_on), {'1,2', '3,4'})
+
+    def test_pinning_needs_enough_cores_for_one_trial(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            run_dir = Path(tmp_dir)
+            config = CampaignConfig(settings=CampaignSettings(parallel_jobs=1, cpus_per_trial=3), cases=[])
+            with patch('fuzzmeter.run.runner.physical_cores', return_value=[[0], [1]]), \
+                 self.assertRaisesRegex(ValueError, 'fewer than run.cpus_per_trial=3'):
+                _run_live_experiment(
+                    db_path=run_dir / 'state.db',
+                    campaign_config=config,
+                    run_dir=run_dir,
+                    run_id='run',
+                    docker_runtime=None,
+                    trial_configs=[_trial_config(run_dir)],
+                    stop_event=threading.Event(),
+                )
 
     def test_run_experiment_rejects_mixed_live_and_replay_trials(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
