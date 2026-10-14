@@ -29,7 +29,7 @@ from fuzzmeter.reporting.provenance import attach_measurement_provenance
 from fuzzmeter.web.services.report_service import load_report_payload
 from tests.support.dbs import agg_snapshot_row, reporting_run_db
 
-PAYLOAD_HASH = '5e6df4509622f0b67cdded007de25ccaf2874188767f108e0d8f40061bec15c8'
+PAYLOAD_HASH = 'daab69cb95c68e9e57887688389739182283776108c31e537dc41da5fc676d19'
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _BUNDLE_SMOKE_SCRIPT = r'''
 import fs from 'node:fs';

@@ -242,6 +242,24 @@ def _run_live_experiment(
             free_trial_cpus.put(cpus)
 
     LOG.info('Planned trials: %d', len(trial_configs))
+    if len(trial_configs) > trial_workers:
+        # The trials are planned repetition by repetition, so a wave holds whole repetitions of
+        # every fuzzer-target pair if the slots are a multiple of the pairs, and a last wave
+        # that is not full runs its trials beside fewer others, which makes them faster.
+        waves = -(-len(trial_configs) // trial_workers)
+        last_wave = len(trial_configs) - (waves - 1) * trial_workers
+        cases = len(campaign_config.cases)
+        LOG.warning(
+            'The %d trials run in %d waves of %d slots%s',
+            len(trial_configs),
+            waves,
+            trial_workers,
+            '' if last_wave == trial_workers else (
+                f'; the last wave runs only {last_wave} trials, beside fewer others than the rest'
+                + (f', {trial_workers // cases} repetitions of the {cases} fuzzer-target pairs fill a wave'
+                   if 0 < cases <= trial_workers else '')
+            ),
+        )
 
     if scheduler_thread is not None:
         scheduler_thread.start()

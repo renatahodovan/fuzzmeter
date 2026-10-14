@@ -463,7 +463,7 @@ def collect_target_view(
 
     targets: list[dict[str, Any]] = []
     for (benchmark, fuzz_target), target_group in sorted(grouped.items()):
-        target = {
+        target: dict[str, Any] = {
             'benchmark': benchmark,
             'fuzz_target': fuzz_target,
             'key': f'{benchmark}:{fuzz_target}',
@@ -489,4 +489,24 @@ def collect_target_view(
                 )
             )
         targets.append(target)
+
+    # A trial runs slower beside more others, so its rows tell how many ran at once on average.
+    load_by_trial = _mean_concurrent_trials(trials)
+    for target in targets:
+        for fuzzer_entry in target['fuzzers']:
+            for row in fuzzer_entry['trials']:
+                row['load'] = load_by_trial.get(row['trial_id'])
     return targets
+
+
+def _mean_concurrent_trials(trials: list[TrialReport]) -> dict[int, float]:
+    '''Return the average number of trials, itself included, that ran beside each trial.'''
+
+    spans = {trial.trial_id: (trial.started_ts, trial.started_ts + (trial.elapsed_seconds or 0)) for trial in trials}
+    loads: dict[int, float] = {}
+    for trial_id, (start, end) in spans.items():
+        if end <= start:
+            continue
+        overlap = sum(max(0, min(end, other_end) - max(start, other_start)) for other_start, other_end in spans.values())
+        loads[trial_id] = overlap / (end - start)
+    return loads

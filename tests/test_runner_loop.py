@@ -285,6 +285,27 @@ class RunnerLoopTest(unittest.TestCase):
         self.assertEqual(4, len(ran_on))
         self.assertLessEqual(set(ran_on), {'1,2', '3,4'})
 
+    def test_trials_beyond_the_slots_are_reported_as_waves(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            run_dir = Path(tmp_dir)
+            config = CampaignConfig(settings=CampaignSettings(parallel_jobs=3, snapshot_jobs=1), cases=[])
+            with patch('fuzzmeter.run.runner.SnapshotScheduler', return_value=_SchedulerStub()), \
+                 patch('fuzzmeter.run.runner.run_one_trial'), \
+                 self.assertLogs('fuzzmeter.run.runner', level='WARNING') as logs:
+                _run_live_experiment(
+                    db_path=run_dir / 'state.db',
+                    campaign_config=config,
+                    run_dir=run_dir,
+                    run_id='run',
+                    docker_runtime=None,
+                    trial_configs=[_trial_config(run_dir, rep_idx=rep) for rep in range(3)],
+                    stop_event=threading.Event(),
+                )
+
+        self.assertTrue(any(
+            'The 3 trials run in 2 waves of 2 slots; the last wave runs only 1 trials' in line for line in logs.output
+        ))
+
     def test_pinning_needs_enough_cores_for_one_trial(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             run_dir = Path(tmp_dir)

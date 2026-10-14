@@ -493,6 +493,26 @@ class CoverageAnalysisBehaviorTest(unittest.TestCase):
 
             self.assertEqual(expected_auc, rows[0]['branches_cov_auc'])
 
+    def test_trial_rows_tell_how_many_trials_ran_at_once(self) -> None:
+        trials = [
+            trial_report(trial_id=1, fuzzer='a', started_ts=0, elapsed_seconds=100),
+            trial_report(trial_id=2, fuzzer='b', started_ts=0, elapsed_seconds=100),
+            # A trial of a later wave, half beside the first two.
+            trial_report(trial_id=3, fuzzer='a', rep=1, started_ts=50, elapsed_seconds=100),
+        ]
+        targets = coverage_curves.collect_target_view(
+            cov_metrics=COV_METRICS,
+            curve_max_points=CURVE_MAX_POINTS,
+            trials=trials,
+            timeseries={'per_trial': {}},
+            bugs=[],
+            aggregated_coverage_by_fuzzer={},
+            seed_baseline_by_fuzzer={},
+        )
+
+        loads = {row['trial_id']: row['load'] for fuzzer in targets[0]['fuzzers'] for row in fuzzer['trials']}
+        self.assertEqual({1: 2.5, 2: 2.5, 3: 2.0}, loads)
+
     def test_collect_target_view_groups_trials_bugs_versions_and_baselines(self) -> None:
         targets = coverage_curves.collect_target_view(
             cov_metrics=COV_METRICS,

@@ -621,6 +621,7 @@ function createTrialTableBlock(section) {
       'Coverage convergence percentage: 100 times branch coverage-time AUC divided by max branch coverage times runtime.',
     ],
     ['Branches / 10k exec', 'num', 'Final branch coverage normalized to ten thousand executed tests.'],
+    ['Load', 'num', 'Average number of trials of the run, this one included, that ran at the same time as this trial.'],
   ].map(([label, cls, tooltip], index) => ({
     label,
     key: `c${index}`,
@@ -1144,6 +1145,7 @@ function renderTrialTableBlock(section) {
       c6: formatGroupedNumber(trial.branches_cov, { maximumFractionDigits: 0 }),
       c7: trial.convergence_pct == null ? '—' : fmtPct(trial.convergence_pct, 1),
       c8: trial.execs_done == null ? '—' : formatGroupedNumber(per10kExec(trial.branches_cov, trial.execs_done), { maximumFractionDigits: 1 }),
+      c9: trial.load == null ? '—' : formatGroupedNumber(trial.load, { maximumFractionDigits: 1 }),
     }));
   renderDataTable(tableSpec.body, tableSpec.columns, rows);
 }
@@ -1158,6 +1160,13 @@ function renderStatisticsBlock(section) {
     ? ` Trials ran for different times (${formatDuration(Math.min(...elapsed))} to `
       + `${formatDuration(Math.max(...elapsed))}); treat significance as provisional.`
     : '';
+  // Trials that ran beside fewer others, e.g., in the last, partial wave, ran faster.
+  const loads = cleanFloats((target.fuzzers || [])
+    .flatMap((fuzzer) => (fuzzer.trials || []).map((trial) => trial.load)));
+  const loadNote = loads.length && Math.min(...loads) < 0.9 * Math.max(...loads)
+    ? ` Trials ran beside different numbers of others (${fmt(Math.min(...loads), 1)} to `
+      + `${fmt(Math.max(...loads), 1)} trials at once on average); treat significance as provisional.`
+    : '';
   const pairs = (target.fuzzers || []).length * ((target.fuzzers || []).length - 1) / 2;
   renderMatrixCard(statistics.mwuCard, resolveCoverageMatrix(target.branch_mwu_matrix, 'branches'), {
     formatter: 'float',
@@ -1167,7 +1176,7 @@ function renderStatisticsBlock(section) {
     title: 'Branch MWU p-value matrix',
     subtitle: 'Green cells mark nominal p <= 0.05 per pair on final per-trial branch coverage, without '
       + `multiple-testing correction; with ${pairs} pairs, about ${fmt(0.05 * pairs, 2)} cells can turn green `
-      + `by chance. Comparable only between trials of equal runtime.${runtimeNote}`,
+      + `by chance. Comparable only between trials of equal runtime.${runtimeNote}${loadNote}`,
     exportName: `${section.target.key}-branch-mwu-pvalue-matrix`,
   });
   renderMatrixCard(statistics.a12Card, resolveCoverageMatrix(target.branch_a12_matrix, 'branches'), {
@@ -1177,7 +1186,7 @@ function renderStatisticsBlock(section) {
     styleForValue: branchA12CellStyle,
     title: 'Branch Vargha-Delaney A12 matrix',
     subtitle: 'Effect sizes on final per-trial branch coverage. Cells above 0.5 favor the row fuzzer, '
-      + `cells below 0.5 favor the column fuzzer.${runtimeNote}`,
+      + `cells below 0.5 favor the column fuzzer.${runtimeNote}${loadNote}`,
     exportName: `${section.target.key}-branch-a12-matrix`,
   });
 }
