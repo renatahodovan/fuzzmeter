@@ -916,6 +916,7 @@ canvas{
   min-width:380px;
   max-width:380px;
 }
+.unique-bug-table th:first-child .sort-btn{ justify-content:flex-start; }
 .unique-bug-label{
   white-space:nowrap;
   overflow:hidden;

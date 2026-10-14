@@ -657,7 +657,7 @@ function createBugBlock(section) {
   });
   const matrixCard = hasMultipleFuzzers(section.target) ? makeMatrixCard({
     title: 'Unique bug discovery table',
-    subtitle: 'Rows are bugs in first-discovery order, columns are fuzzers, cells show first hit time.',
+    subtitle: 'Rows start in first-discovery order; click a column header to sort first hit times.',
   }) : null;
   const pairwiseCard = hasMultipleFuzzers(section.target) ? makeMatrixCard({
     title: 'Pairwise unique bug matrix',
@@ -969,6 +969,21 @@ function renderUniqueBugTable(host, tableData) {
     return;
   }
 
+  const storedSort = FM_APP.state.uniqueBugTableSort.get(tableData.target_key) || { key: null, direction: 'asc' };
+  const sort = storedSort.key == null || tableData.fuzzers.includes(storedSort.key)
+    ? storedSort : { key: null, direction: 'asc' };
+  const selectedColumn = sort.key == null ? -1 : tableData.fuzzers.indexOf(sort.key);
+  const direction = sort.direction === 'asc' ? 1 : -1;
+  const rows = [...tableData.rows].sort((left, right) => {
+    const discoveryOrder = direction * (left.index - right.index);
+    if (selectedColumn < 0) return discoveryOrder;
+    const leftTime = left.cells?.[selectedColumn];
+    const rightTime = right.cells?.[selectedColumn];
+    if (leftTime == null) return rightTime == null ? discoveryOrder : 1;
+    if (rightTime == null) return -1;
+    return direction * (leftTime - rightTime) || discoveryOrder;
+  });
+
   const hasSnapshotSeconds = isFiniteNumber(tableData.last_snapshot_elapsed_seconds)
     && Number(tableData.last_snapshot_elapsed_seconds) > 0;
   const scaleSeconds = hasSnapshotSeconds
@@ -984,15 +999,36 @@ function renderUniqueBugTable(host, tableData) {
   const table = el('table', 'table matrix unique-bug-table');
   const thead = el('thead');
   const headerRow = el('tr');
-  headerRow.appendChild(headerCell('Bug', null, 'Bugs ordered by first discovery time across the visible fuzzers.'));
-  (tableData.fuzzers || []).forEach((fuzzer) => {
-    headerRow.appendChild(headerCell(fuzzer, 'num', `Elapsed time to first hit for ${fuzzer}.`));
+  ['Bug', ...tableData.fuzzers].forEach((label, index) => {
+    const key = index ? label : null;
+    const th = headerCell(label, index ? 'num' : null, index
+      ? `Elapsed time to first hit for ${label}.`
+      : 'First discovery time across the visible fuzzers.');
+    const button = el('button', 'sort-btn');
+    button.type = 'button';
+    button.textContent = label;
+    const arrow = el('span', 'sort-arrow', sort.key === key
+      ? (sort.direction === 'asc' ? '▲' : '▼') : '');
+    button.appendChild(arrow);
+    button.classList.toggle('active', sort.key === key);
+    th.setAttribute('aria-sort', sort.key === key
+      ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none');
+    button.addEventListener('click', () => {
+      FM_APP.state.uniqueBugTableSort.set(tableData.target_key, {
+        key,
+        direction: sort.key === key && sort.direction === 'asc' ? 'desc' : 'asc',
+      });
+      renderUniqueBugTable(host, tableData);
+    });
+    th.textContent = '';
+    th.appendChild(button);
+    headerRow.appendChild(th);
   });
   thead.appendChild(headerRow);
   table.appendChild(thead);
 
   const tbody = el('tbody');
-  (tableData.rows || []).forEach((row) => {
+  rows.forEach((row) => {
     const tr = el('tr');
     const labelCell = el('td', 'unique-bug-label');
     const fullLabel = `#${row.index}. ${row.bug_key || '(unknown)'}`;

@@ -23,6 +23,7 @@ export const FM_APP = {
     selectedBenchmarks: new Set(),
     coverageByTarget: new Map(),
     targetTableSort: new Map(),
+    uniqueBugTableSort: new Map(),
     comparisonMode: 'any',
     summarySort: { key: 'coverage_score', direction: 'desc' },
   },
