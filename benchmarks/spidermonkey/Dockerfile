@@ -4,6 +4,8 @@ FROM parent_image
 ARG CACHEBUST=0
 RUN echo "CACHEBUST=${CACHEBUST}" >/dev/null
 
+ENV FM_SOURCE_GECKO_DEV_REV=5836a062726f715fda621338a17b51aff30d0a8c
+
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && \
@@ -32,6 +34,9 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs > "${SRC}/rustbuil
     "${SRC}/rustbuild.sh" -y
 
 RUN git clone --depth=1 https://github.com/mozilla/gecko-dev "${SRC}/mozilla-central"
+
+RUN git -C "${SRC}/mozilla-central" fetch --depth 1 origin "${FM_SOURCE_GECKO_DEV_REV}" && \
+    git -C "${SRC}/mozilla-central" checkout "${FM_SOURCE_GECKO_DEV_REV}"
 
 WORKDIR ${SRC}/mozilla-central
 

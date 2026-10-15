@@ -4,6 +4,8 @@ FROM parent_image
 ARG CACHEBUST=0
 RUN echo "CACHEBUST=${CACHEBUST}" >/dev/null
 
+ENV FM_SOURCE_LIBXML2_REV=c43dc98d27ac315a48d93dbd399c6c22cf7125b1
+
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && \
@@ -17,7 +19,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         zip && \
     rm -rf /var/lib/apt/lists/*
 
-RUN git clone --depth 1 https://gitlab.gnome.org/GNOME/libxml2.git "${SRC}/libxml2"
+RUN git clone --depth 1 https://github.com/GNOME/libxml2.git "${SRC}/libxml2"
+
+RUN git -C "${SRC}/libxml2" fetch --depth 1 origin "${FM_SOURCE_LIBXML2_REV}" && \
+    git -C "${SRC}/libxml2" checkout "${FM_SOURCE_LIBXML2_REV}"
 
 WORKDIR ${SRC}/libxml2
 

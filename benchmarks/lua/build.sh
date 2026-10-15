@@ -56,6 +56,7 @@ export LSAN_OPTIONS="verbosity=1:log_threads=1"
 
 cmake_args=(
     -DUSE_LUA=ON
+    -DLUA_VERSION="$(cat "$SRC/lua-revision")"
     -DOSS_FUZZ=ON
     -DENABLE_BUILD_PROTOBUF=FALSE
     $SANITIZERS_ARGS
@@ -85,7 +86,7 @@ cmake "${cmake_args[@]}" -S . -B build -G Ninja
 # $LIB_FUZZING_ENGINE as a single CMake item, which breaks with several libraries.
 cmake --build build --parallel --verbose --target patched-lua
 
-LUALIB_PATH="$SRC/testdir/build/lua-master/source/"
+LUALIB_PATH="$SRC/testdir/build/lua-$(cat "$SRC/lua-revision")/source/"
 AFL_RT=""
 AFL_SAN_COV=""
 if [[ "${CC}" == *afl-clang-fast* ]] || [[ "${CXX}" == *afl-clang-fast* ]]; then

@@ -1,12 +1,14 @@
 # syntax=docker/dockerfile:1.7
 FROM parent_image
 
+ENV FM_SOURCE_AFL_REV=v2.57b
+
 ENV DEBIAN_FRONTEND=noninteractive
 WORKDIR /work
 
 RUN git clone \
         --depth 1 \
-        --branch v2.57b \
+        --branch "${FM_SOURCE_AFL_REV}" \
         https://github.com/google/AFL.git /afl && \
     cd /afl && \
     CFLAGS= CXXFLAGS= AFL_NO_X86=1 make

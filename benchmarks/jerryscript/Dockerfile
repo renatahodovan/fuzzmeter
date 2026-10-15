@@ -4,7 +4,12 @@ FROM parent_image
 ARG CACHEBUST=0
 RUN echo "CACHEBUST=${CACHEBUST}" >/dev/null
 
+ENV FM_SOURCE_JERRYSCRIPT_REV=b7069350c2e52e7dc721dfb75f067147bd79b39b
+
 RUN git clone --depth 1 https://github.com/jerryscript-project/jerryscript "${SRC}/jerryscript"
+
+RUN git -C "${SRC}/jerryscript" fetch --depth 1 origin "${FM_SOURCE_JERRYSCRIPT_REV}" && \
+    git -C "${SRC}/jerryscript" checkout "${FM_SOURCE_JERRYSCRIPT_REV}"
 
 COPY build.sh build.patch benchmark.yaml $SRC/
 COPY benchmark.yaml /benchmark.yaml

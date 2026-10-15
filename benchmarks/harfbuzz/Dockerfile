@@ -4,6 +4,8 @@ FROM parent_image
 ARG CACHEBUST=0
 RUN echo "CACHEBUST=${CACHEBUST}" >/dev/null
 
+ENV FM_SOURCE_HARFBUZZ_REV=1b352dfc0fc8372fa99ed2b180f51cf6b6c7a706
+
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && \
@@ -18,6 +20,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 ENV PATH="/usr/local/harfbuzz-build-env/bin:${PATH}"
 
 RUN git clone --depth 1 https://github.com/harfbuzz/harfbuzz.git "${SRC}/harfbuzz"
+
+RUN git -C "${SRC}/harfbuzz" fetch --depth 1 origin "${FM_SOURCE_HARFBUZZ_REV}" && \
+    git -C "${SRC}/harfbuzz" checkout "${FM_SOURCE_HARFBUZZ_REV}"
 
 WORKDIR ${SRC}/harfbuzz
 

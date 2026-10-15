@@ -10,7 +10,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get install -y --no-install-recommends git binutils-dev libunwind-dev libbfd-dev libblocksruntime-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN git clone --depth 1 https://github.com/google/honggfuzz.git /honggfuzz
+ENV FM_SOURCE_HONGGFUZZ_REV=940b958dfeb6f9131fd846cae31fcc0fe996ae98
+RUN git clone --depth 1 https://github.com/google/honggfuzz.git /honggfuzz && \
+    git -C /honggfuzz fetch --depth 1 origin "${FM_SOURCE_HONGGFUZZ_REV}" && \
+    git -C /honggfuzz checkout "${FM_SOURCE_HONGGFUZZ_REV}"
 RUN make -C /honggfuzz -j"$(nproc)" && \
     install -D -m755 /honggfuzz/honggfuzz /honggfuzz/bin/honggfuzz && \
     touch empty_lib.c && \

@@ -3,6 +3,7 @@ FROM parent_image
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV GRAMMARINATOR_DIR=/grammarinator
+ENV FM_SOURCE_GRAMMARINATOR_REV=dev
 ARG FM_LOCAL_REPO=0
 
 WORKDIR /work
@@ -20,10 +21,9 @@ RUN --mount=type=bind,source=.,target=/src,readonly \
     if [ "${FM_LOCAL_REPO}" = "1" ]; then \
         cp -a /src/. "${GRAMMARINATOR_DIR}"; \
     else \
-        git clone https://github.com/renatahodovan/grammarinator.git "${GRAMMARINATOR_DIR}"; \
+        git clone --branch "${FM_SOURCE_GRAMMARINATOR_REV}" https://github.com/renatahodovan/grammarinator.git "${GRAMMARINATOR_DIR}"; \
     fi
 
-# RUN git clone https://github.com/renatahodovan/grammarinator.git "${GRAMMARINATOR_DIR}"
 RUN python3 -m pip install --break-system-packages "${GRAMMARINATOR_DIR}" && \
     python3 -m pip install --break-system-packages -r ${GRAMMARINATOR_DIR}/grammarinator-cxx/dev/requirements.txt && \
     conan profile detect && echo "OK"
