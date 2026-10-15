@@ -79,6 +79,55 @@ class CompositeSourceHookTest(unittest.TestCase):
         self.assertEqual('error', result.status)
         self.assertEqual('<private>/project/source_info.py failed', result.error)
 
+    def test_builtin_source_hooks_report_declared_revisions(self) -> None:
+        '''Every built-in benchmark and fuzzer hook returns an identifier.'''
+        root = Path(__file__).resolve().parents[1]
+        for category in ('benchmarks', 'fuzzers'):
+            for directory in sorted((root / category).iterdir()):
+                if not directory.is_dir():
+                    continue
+                if category == 'benchmarks' and not (directory / 'Dockerfile').is_file():
+                    continue
+                if category == 'fuzzers' and directory.name.startswith('__'):
+                    continue
+                with self.subTest(category=category, name=directory.name):
+                    self.assertTrue((directory / 'source_info.py').is_file())
+                    scope = 'benchmark_source' if category == 'benchmarks' else 'fuzzer_version'
+                    result = run_source_hook(directory / 'source_info.py', {}, scope)
+                    self.assertEqual('ok', result.status, result.error)
+                    self.assertRegex(result.data['fuzzmeter_revision'], r'^[0-9a-f]{40}$')
+
+        lua = run_source_hook(root / 'benchmarks/lua/source_info.py', {}, 'benchmark_source')
+        self.assertEqual('b35736b9d71182bae67492af2a387b3f6e89fd05', lua.data['sources']['lua']['lua'])
+        sqlite = run_source_hook(root / 'benchmarks/sqlite3/source_info.py', {}, 'benchmark_source')
+        self.assertEqual(64, len(sqlite.data['sources']['sqlite3']['sqlite3']))
+
+    def test_fuzzer_source_hook_includes_parent_and_source_dependencies(self) -> None:
+        '''The identifier includes revisions from every image source in the fuzzer closure.'''
+        root = Path(__file__).resolve().parents[1]
+        aflplusplus = Fuzzer(id='aflplusplus', name='aflplusplus', src_dir=root / 'fuzzers/aflplusplus')
+        grammarinator = Fuzzer(id='grammarinator', name='grammarinator', src_dir=root / 'fuzzers/grammarinator')
+        fuzzer = Fuzzer(
+            id='afl_grammarinator', name='afl_grammarinator', src_dir=root / 'fuzzers/afl_grammarinator',
+            parent=aflplusplus, source_dependencies=[grammarinator],
+        )
+        case = CampaignCase(
+            fuzzer=fuzzer,
+            fuzz_target=FuzzTarget(
+                benchmark=Benchmark(name='lua', src_dir=root / 'benchmarks/lua',
+                                    config_path=root / 'benchmarks/lua/benchmark.yaml'),
+                fuzz_target='fuzz_lua', input_mode='file',
+            ),
+        )
+
+        context = source_hook_context(case)
+        result = run_source_hook(fuzzer.src_dir / 'source_info.py', context, 'fuzzer_version')
+
+        self.assertEqual('ok', result.status, result.error)
+        self.assertEqual('v4.35c', result.data['sources']['aflplusplus']['aflplusplus'])
+        self.assertEqual('dev', result.data['sources']['grammarinator']['grammarinator'])
+        self.assertEqual('dev', result.data['sources']['afl_grammarinator']['grammarinator'])
+
 
 if __name__ == '__main__':
     unittest.main()

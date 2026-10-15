@@ -87,6 +87,7 @@ def source_hook_context(case: CampaignCase) -> dict[str, Any]:
         'fuzzer_id': case.fuzzer.id,
         'fuzzer_name': case.fuzzer.name,
         'fuzzer_chain': [fuzzer.name for fuzzer in case.fuzzer.parents],
+        'fuzzer_sources': [fuzzer.name for fuzzer in case.fuzzer.dependencies],
         'benchmark': case.fuzz_target.benchmark.name,
         'fuzz_target': case.fuzz_target.fuzz_target,
         'input_mode': case.fuzz_target.input_mode,
