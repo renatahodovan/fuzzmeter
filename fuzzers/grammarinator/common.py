@@ -90,7 +90,9 @@ def require_parser_grammars(cfg: dict[str, Any]) -> list[str]:
     return grammars
 
 
-def run_process(*, out_dir: Path, generator_grammars: list[str], rule: str) -> None:
+def run_process(
+    *, out_dir: Path, generator_grammars: list[str], rule: str, actions: bool = False
+) -> None:
     '''Run grammarinator-process for the configured generator grammars.'''
     LOG.info('Running grammarinator-process for %s', out_dir)
     cmd = [
@@ -98,11 +100,12 @@ def run_process(*, out_dir: Path, generator_grammars: list[str], rule: str) -> N
         '-g',
         *generator_grammars,
         '--language=hpp',
-        '--no-actions',
         '-DsuperClass=Generator',
         '--out',
         str(out_dir),
     ]
+    if not actions:
+        cmd.append('--no-actions')
     if rule:
         cmd.append(f'--rule={rule}')
     if _is_verbose_logging():
@@ -397,7 +400,8 @@ def create_grammarinator_artifacts(*, mode: str) -> tuple[Path, list[str], str]:
     if not target_name:
         raise RuntimeError('TARGET_NAME must be set for Grammarinator build')
 
-    run_process(out_dir=out_dir, generator_grammars=generator_grammars, rule=rule)
+    run_process(out_dir=out_dir, generator_grammars=generator_grammars, rule=rule,
+                actions=cfg.get('GRAMMARINATOR_ACTIONS') is True)
     run_build(
         out_dir=out_dir,
         include_dir=include_dir,
@@ -431,7 +435,8 @@ def create_grammarinator_generator_artifact() -> tuple[Path, list[str], str]:
     if not target_name:
         raise RuntimeError('TARGET_NAME must be set for Grammarinator build')
 
-    run_process(out_dir=out_dir, generator_grammars=generator_grammars, rule=rule)
+    run_process(out_dir=out_dir, generator_grammars=generator_grammars, rule=rule,
+                actions=cfg.get('GRAMMARINATOR_ACTIONS') is True)
     run_build(
         out_dir=out_dir,
         include_dir=include_dir,
