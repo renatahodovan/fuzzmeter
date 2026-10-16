@@ -44,6 +44,28 @@ class FuzzerLoaderTest(unittest.TestCase):
         self.assertEqual(Path('crashes'), output_paths.crashes_root)
         self.assertEqual(('timeout-', 'oom-', 'slow-unit-'), output_paths.non_crash_prefixes)
 
+    def test_afl_grammarinator_stats_are_read_as_they_were_at_the_snapshot(self) -> None:
+        # A snapshot may be collected long after its tick; fuzzer_stats is the state of the end.
+        fuzzers_root = Path(__file__).resolve().parents[1] / 'fuzzers'
+        with tempfile.TemporaryDirectory() as tmp:
+            trial_root = Path(tmp)
+            afl_out = trial_root / 'work' / 'default'
+            afl_out.mkdir(parents=True)
+            (afl_out / 'fuzzer_stats').write_text('execs_done : 9000\nexecs_per_sec : 50.00\n', encoding='utf-8')
+            (afl_out / 'plot_data').write_text(
+                '# relative_time, cycles_done, cur_item, corpus_count, pending_total, pending_favs, '
+                'map_size, saved_crashes, saved_hangs, max_depth, execs_per_sec, total_execs, edges_found\n'
+                '100, 0, 1, 10, 9, 1, 1.00%, 0, 0, 2, 20.00, 2000, 100\n'
+                '200, 0, 2, 20, 18, 2, 2.00%, 0, 0, 3, 30.00, 6000, 200\n',
+                encoding='utf-8',
+            )
+
+            stats = FuzzerLoader({'afl_grammarinator': fuzzers_root / 'afl_grammarinator'}).load(
+                'afl_grammarinator'
+            ).stats(trial_root, cutoff_elapsed_s=150)
+
+        self.assertEqual({'execs_per_sec': 20.0, 'execs_done': 2000.0}, stats)
+
     def test_cross_fuzzer_imports_use_configured_root_namespace(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fuzzers_root = Path(tmp) / 'external-fuzzer-root'

@@ -40,6 +40,11 @@ def get_stats(trial_root: Path) -> Dict[str, Any]:
     return aflplusplus_fuzzer.get_stats(trial_root)
 
 
+def get_stats_until(trial_root: Path, *, cutoff_elapsed_s: int | None = None) -> Dict[str, Any]:
+    '''Return AFL++ statistics as they were at a logical elapsed time of the trial.'''
+    return aflplusplus_fuzzer.get_stats_until(trial_root, cutoff_elapsed_s=cutoff_elapsed_s)
+
+
 def get_custom_metrics(
     trial_root: Path,
     *,
