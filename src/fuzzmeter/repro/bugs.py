@@ -5,7 +5,7 @@
 # This file may not be copied, modified, or distributed except
 # according to those terms.
 
-'''Reproduce crashing inputs and persist classified bug hits.'''
+'''Classify the crashes of replayed inputs and persist the bug hits.'''
 
 from __future__ import annotations
 
@@ -13,15 +13,16 @@ import hashlib
 import json
 import logging
 import re
+import shutil
 
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from ..db import open_db
+from ..db import DB
 from ..db.bug import BugRecord, ensure_bug, upsert_bug_hits
-from ..docker import DockerClient, DockerRuntime
 from ..trial.models import TrialInstance
+from .coverage_measure import CRASHES_FILE, CoverageBatch
 from .ingest import DetectedFile
 
 LOG = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ _CRASH_SIGNALS = {4, 5, 6, 7, 8, 11}  # SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE
 
 def save_crash_hits(
     *,
-    db_path: Path,
+    db: DB,
     run_id: str,
     trial: TrialInstance,
     snapshot_id: int,
@@ -47,27 +48,26 @@ def save_crash_hits(
     config = trial.config
     hits, bug_data_by_key = _collect_bug_hits(reproduced)
 
-    with open_db(db_path) as db:
-        for bug_key, count in hits.items():
-            bug_data = bug_data_by_key[bug_key]
-            metadata = bug_data['metadata']
-            bug_id = ensure_bug(
-                db,
-                BugRecord(
-                    run_id=run_id,
-                    fuzzer=config.case.fuzzer.id,
-                    benchmark=config.fuzz_target.benchmark.name,
-                    fuzz_target=config.fuzz_target.fuzz_target,
-                    bug_key=bug_key,
-                    issue_type=metadata['issue_type'],
-                    top_func=metadata['top_func'],
-                    frames=metadata['frames'],
-                    output=metadata['output'],
-                    first_seen_ts=bug_data['first_seen_ts'],
-                    first_seen_snapshot_id=snapshot_id,
-                ),
-            )
-            upsert_bug_hits(db, bug_id=bug_id, snapshot_id=snapshot_id, hits=count)
+    for bug_key, count in hits.items():
+        bug_data = bug_data_by_key[bug_key]
+        metadata = bug_data['metadata']
+        bug_id = ensure_bug(
+            db,
+            BugRecord(
+                run_id=run_id,
+                fuzzer=config.case.fuzzer.id,
+                benchmark=config.fuzz_target.benchmark.name,
+                fuzz_target=config.fuzz_target.fuzz_target,
+                bug_key=bug_key,
+                issue_type=metadata['issue_type'],
+                top_func=metadata['top_func'],
+                frames=metadata['frames'],
+                output=metadata['output'],
+                first_seen_ts=bug_data['first_seen_ts'],
+                first_seen_snapshot_id=snapshot_id,
+            ),
+        )
+        upsert_bug_hits(db, bug_id=bug_id, snapshot_id=snapshot_id, hits=count)
 
 
 def _collect_bug_hits(
@@ -85,65 +85,39 @@ def _collect_bug_hits(
     return hits, bug_data_by_key
 
 
-def reproduce_crash_batch(
-    *,
-    docker_runtime: DockerRuntime,
-    trial: TrialInstance,
-    snapshot_crashes_dir: Path,
-    crash_tests: list[DetectedFile],
-    batch_index: int,
-    tick_idx: int,
-) -> list[tuple[str, dict[str, Any], int]]:
-    '''Reproduce a crash batch without persisting partial snapshot hit counts.'''
-    docker = DockerClient(docker_runtime)
-    batch_root = (
-        snapshot_crashes_dir.parent
-        / '.artifacts'
-        / 'crash-repro'
-        / 'batches'
-        / f'{batch_index:06d}'
+def classify_batch_crashes(*, batch: CoverageBatch, snapshot_dir: Path) -> list[tuple[str, dict[str, Any], int]]:
+    '''Classify the crashes that the replay of one batch of a trial snapshot reported.
+
+    The crashes of the fuzzer must reproduce; a corpus input that crashes the sanitized build is a
+    crash the fuzzer did not see, and is kept with the crashes of the snapshot as its evidence.
+    '''
+    worker_outputs = json.loads(
+        (batch.diagnostics_dir / 'out' / CRASHES_FILE).read_text(encoding='utf-8', errors='replace')
     )
-    batch_root.mkdir(parents=True, exist_ok=True)
-    input_list = batch_root / 'inputs.txt'
-    output_json = batch_root / 'results.json'
-
-    crash_inputs = []
-    for new_file in crash_tests:
-        crash_input = snapshot_crashes_dir / new_file.rel_path
-        crash_inputs.append(docker.container_path(crash_input if crash_input.is_file() else new_file.abs_src))
-    input_list.write_text('\n'.join(crash_inputs) + '\n', encoding='utf-8')
-
-    docker.run(
-        image=trial.config.case.images.asan,
-        name=f'fm-{docker_runtime.run_id or "run"}-crash-{tick_idx}-{trial.config.trial_key}-{batch_index:06d}',
-        volumes=[docker.out_volume()],
-        env={
-            'FM_TARGET_NAME': trial.config.fuzz_target.fuzz_target,
-            'FM_INPUT_MODE': trial.config.fuzz_target.input_mode,
-            'FM_TIMEOUT_S': str(trial.config.fuzz_target.target_timeout_s * 2),
-            'FM_CRASH_INPUT_LIST': docker.container_path(input_list),
-            'FM_CRASH_OUTPUT_JSON': docker.container_path(output_json),
-        },
-        check=True,
-        kind='crash',
-        trial_key=trial.config.trial_key,
-        cmd=['python3', '/opt/fuzzmeter/crash_worker.py'],
-    )
-
-    outputs = json.loads(output_json.read_text(encoding='utf-8', errors='replace'))
     results: list[tuple[str, dict[str, Any], int]] = []
-    for new_file, worker_output in zip(crash_tests, outputs, strict=True):
-        output = (worker_output.get('stdout') or '') + (worker_output.get('stderr') or '')
+    for worker_output in worker_outputs:
+        input_path = batch.inputs[worker_output['index']]
+        input_root = snapshot_dir / ('crashes' if batch.crash_inputs else 'corpus')
+        new_file = DetectedFile(
+            rel_path=input_path.relative_to(input_root).as_posix(),
+            abs_src=input_path,
+            mtime_ns=input_path.stat().st_mtime_ns,
+        )
         classified = _classify_crash_output(
             new_file=new_file,
-            output=output,
+            output=(worker_output.get('stdout') or '') + (worker_output.get('stderr') or ''),
             returncode=worker_output['returncode'],
-            timed_out=worker_output['timeout'],
-            artifact_dir=snapshot_crashes_dir.parent / '.artifacts' / 'crash-repro',
+            artifact_dir=snapshot_dir / '.artifacts' / 'crash-repro',
         )
-        if classified is not None:
-            results.append(classified)
-
+        if classified is None:
+            if batch.crash_inputs:
+                LOG.warning('Crash did not reproduce for %s: returncode=%s', input_path, worker_output['returncode'])
+            continue
+        if not batch.crash_inputs:
+            crash_copy = snapshot_dir / 'crashes' / new_file.rel_path
+            crash_copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(input_path, crash_copy)
+        results.append(classified)
     return results
 
 
@@ -151,10 +125,10 @@ def _classify_crash_output(
     *,
     new_file: DetectedFile,
     output: str,
-    returncode: int,
-    timed_out: bool,
+    returncode: int | None,
     artifact_dir: Path,
 ) -> tuple[str, dict[str, Any], int] | None:
+    '''Classify a sanitizer report or a crash signal; a timeout (no return code) is neither.'''
     issue = None
     for regex in (_ISSUE_ASAN, _ISSUE_MSAN, _ISSUE_UBSAN):
         match = regex.search(output)
@@ -162,9 +136,7 @@ def _classify_crash_output(
             issue = match.group(1).strip()
             break
 
-    if timed_out or (issue is None and -returncode not in _CRASH_SIGNALS):
-        LOG.warning('Crash did not reproduce for %s: returncode=%s, timeout=%s',
-                    new_file.abs_src, returncode, timed_out)
+    if returncode is None or (issue is None and -returncode not in _CRASH_SIGNALS):
         return None
     issue = issue or 'crash'
 

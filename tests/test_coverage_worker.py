@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -66,14 +67,14 @@ class CoverageWorkerTest(unittest.TestCase):
 
     def test_container_entrypoints_import_with_only_shipped_files(self) -> None:
         '''Verify the workers load from the file set the runtime image receives.'''
-        shipped = ('coverage_sets.py', 'coverage_worker.py', 'crash_worker.py', 'run_fuzzer.py')
+        shipped = ('coverage_sets.py', 'coverage_worker.py', 'run_fuzzer.py')
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             source_dir = Path(coverage_sets.__file__).parent
             for name in shipped:
                 shutil.copy2(source_dir / name, root / name)
             result = subprocess.run(
-                [sys.executable, '-E', '-S', '-c', 'import coverage_worker, crash_worker'],
+                [sys.executable, '-E', '-S', '-c', 'import coverage_worker'],
                 cwd=root,
                 check=False,
                 capture_output=True,
@@ -98,17 +99,19 @@ class CoverageWorkerTest(unittest.TestCase):
                  patch.object(coverage_build.subprocess, 'check_output', return_value='clang version 18.1.3\n'), \
                  patch.object(coverage_build.utils, 'get_build_env', return_value={}), \
                  patch.object(coverage_build.utils, 'apply_configured_env'), \
+                 patch.object(coverage_build, 'link_profile_hook_into_libfuzzer'), \
                  patch.object(coverage_build.utils, 'build_benchmark'):
                 coverage_build.build()
                 coverage_sets.write_coverage_sets(artifact_path, {}, {}, {})
+                cflags, cxxflags = os.environ['CFLAGS'], os.environ['CXXFLAGS']
             artifact = json.loads(artifact_path.read_text(encoding='utf-8'))
 
         provenance = artifact['measurement_provenance']
         self.assertEqual('atomic', provenance['requested_counter_update_mode'])
         self.assertEqual('explicit_flag', provenance['requested_counter_update_mode_source'])
         self.assertEqual('recorded', provenance['coverage_build']['status'])
-        self.assertEqual(' '.join(coverage_build.COVERAGE_CFLAGS), provenance['coverage_build']['cflags'])
-        self.assertEqual(' '.join(coverage_build.COVERAGE_CFLAGS), provenance['coverage_build']['cxxflags'])
+        self.assertEqual(cflags, provenance['coverage_build']['cflags'])
+        self.assertEqual(cxxflags, provenance['coverage_build']['cxxflags'])
         self.assertEqual('clang version 18.1.3', provenance['coverage_build']['clang_version'])
 
     def test_coverage_set_records_unknown_when_build_provenance_is_missing(self) -> None:
@@ -594,7 +597,7 @@ TOTAL                                        31                 5    83.87%     
                 timeout_s=5.0,
             )
 
-            result = coverage_worker._execute_one_input(cfg, str(input_path), 0, profraws_dir)
+            result = coverage_worker._execute_one_input(cfg, str(input_path), 0, profraws_dir, timeout_s=5.0)
             replayed_bytes = replayed_path.read_bytes()
 
         self.assertEqual(input_bytes, replayed_bytes)
@@ -623,8 +626,8 @@ TOTAL                                        31                 5    83.87%     
             )
             calls = []
 
-            def execute_one(_cfg, input_path, index, profraws_dir):
-                calls.append((input_path, index, profraws_dir))
+            def execute_one(_cfg, input_path, index, profraws_dir, *, timeout_s):
+                calls.append((input_path, index, profraws_dir, timeout_s))
                 return {
                     'index': index,
                     'input': input_path,
@@ -643,8 +646,8 @@ TOTAL                                        31                 5    83.87%     
 
         self.assertEqual(
             [
-                ('/inputs/a', 0, work_dir / 'worker_tmp'),
-                ('/inputs/b', 1, work_dir / 'worker_tmp'),
+                ('/inputs/a', 0, work_dir / 'worker_tmp', 2.5),
+                ('/inputs/b', 1, work_dir / 'worker_tmp', 2.5),
             ],
             calls,
         )
@@ -653,6 +656,110 @@ TOTAL                                        31                 5    83.87%     
         self.assertNotIn('jobs', diagnostics)
         self.assertEqual({'missing_profraw': 2}, diagnostics['status_counts'])
         merge_profiles.assert_not_called()
+
+    def _replay_target(self, root: Path, body: str) -> Path:
+        '''Write a stand-in for the sanitized coverage build that writes a profile on every run.'''
+        target = root / 'target'
+        target.write_text(
+            f'#!{sys.executable}\n'
+            'import hashlib, os, sys\n'
+            'path = os.environ["LLVM_PROFILE_FILE"].replace("%p", str(os.getpid())).replace("%m", "0")\n'
+            'os.makedirs(os.path.dirname(path), exist_ok=True)\n'
+            'open(path, "w").close()\n'
+            f'{body}',
+            encoding='utf-8',
+        )
+        target.chmod(target.stat().st_mode | 0o111)
+        return target
+
+    def _batch_config(self, root: Path, target: Path, *, input_mode: str, crash_inputs: bool) -> coverage_worker.WorkerConfig:
+        inputs = []
+        for name in ('a', 'b', 'c'):
+            inputs.append(root / 'inputs' / name)
+            inputs[-1].parent.mkdir(parents=True, exist_ok=True)
+            inputs[-1].write_bytes(name.encode())
+        input_list = root / 'inputs.txt'
+        input_list.write_text(''.join(f'{path}\n' for path in inputs), encoding='utf-8')
+        (root / 'out').mkdir()
+        return coverage_worker.WorkerConfig(
+            cov_bin=target,
+            input_mode=input_mode,
+            out_dir=root / 'out',
+            work_dir=root / 'work',
+            input_list=input_list,
+            crash_inputs=crash_inputs,
+            profdata=root / 'merged.profdata',
+            batch_profdata=root / 'batch.profdata',
+            timeout_s=1.5,
+        )
+
+    def test_crash_inputs_are_reported_with_their_coverage_and_time_for_their_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            target = self._replay_target(
+                root,
+                'sys.stderr.write(os.environ["ASAN_OPTIONS"])\n'
+                'if open(sys.argv[1], "rb").read() != b"b":\n'
+                '    os.abort()\n',
+            )
+            cfg = self._batch_config(root, target, input_mode='file', crash_inputs=True)
+
+            with patch.object(coverage_worker, '_execute_one_input', wraps=coverage_worker._execute_one_input) as execute_one, \
+                 patch.object(coverage_worker, '_merge_profiles') as merge_profiles:
+                coverage_worker._run_batch_mode(cfg)
+            crashes = json.loads((cfg.out_dir / coverage_worker.CRASHES_FILE).read_text(encoding='utf-8'))
+
+        # Every crash is reported, also the one that does not reproduce; the host tells them apart.
+        self.assertEqual([(0, -signal.SIGABRT), (1, 0), (2, -signal.SIGABRT)],
+                         [(crash['index'], crash['returncode']) for crash in crashes])
+        self.assertIn('abort_on_error=1', crashes[0]['stderr'])
+        self.assertEqual({1.5 + coverage_worker.REPORT_SLACK_S},
+                         {call.kwargs['timeout_s'] for call in execute_one.call_args_list})
+        self.assertEqual(['i00000000', 'i00000001', 'i00000002'],
+                         [Path(path).name.split('.')[0] for path in merge_profiles.call_args.kwargs['inputs']])
+
+    def test_corpus_inputs_are_reported_only_when_their_run_ends_by_a_signal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            target = self._replay_target(
+                root,
+                'content = open(sys.argv[1], "rb").read()\n'
+                'if content == b"a":\n'
+                '    sys.exit(1)\n'
+                'if content == b"b":\n'
+                '    os.abort()\n',
+            )
+            cfg = self._batch_config(root, target, input_mode='file', crash_inputs=False)
+
+            with patch.object(coverage_worker, '_merge_profiles'):
+                coverage_worker._run_batch_mode(cfg)
+            crashes = json.loads((cfg.out_dir / coverage_worker.CRASHES_FILE).read_text(encoding='utf-8'))
+
+        self.assertEqual([(1, -signal.SIGABRT)], [(crash['index'], crash['returncode']) for crash in crashes])
+
+    def test_inprocess_merge_reruns_the_inputs_it_saved_as_crashes_for_their_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            target = self._replay_target(
+                root,
+                'if "-merge=1" in sys.argv:\n'
+                '    prefix = [a for a in sys.argv if a.startswith("-artifact_prefix=")][0].split("=", 1)[1]\n'
+                '    open(prefix + "crash-" + hashlib.sha1(b"b").hexdigest(), "wb").write(b"b")\n'
+                '    open(prefix + "timeout-" + hashlib.sha1(b"c").hexdigest(), "wb").write(b"c")\n'
+                '    sys.exit(0)\n'
+                'sys.stderr.write(" ".join(sys.argv[1:]))\n'
+                'os.abort()\n',
+            )
+            cfg = self._batch_config(root, target, input_mode='in_process', crash_inputs=False)
+
+            with patch.object(coverage_worker, '_merge_profiles') as merge_profiles:
+                coverage_worker._run_batch_mode(cfg)
+            crashes = json.loads((cfg.out_dir / coverage_worker.CRASHES_FILE).read_text(encoding='utf-8'))
+
+        self.assertEqual([(1, -signal.SIGABRT)], [(crash['index'], crash['returncode']) for crash in crashes])
+        self.assertEqual(f'-timeout=2 {root / "inputs" / "b"}', crashes[0]['stderr'])
+        # The merge already holds the coverage of the crashing input; its rerun adds none.
+        self.assertEqual(['batch000000'], [Path(path).name.split('.')[0] for path in merge_profiles.call_args.kwargs['inputs']])
 
     def test_hung_inprocess_merge_falls_back_to_replaying_inputs_one_by_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

@@ -130,6 +130,48 @@ class CoverageMeasureTest(unittest.TestCase):
         self.assertEqual('fm-run-cov-7-trial-000000', batches[0].container_name)
         self.assertEqual('trial', batches[0].trial_key)
 
+    def test_crashes_follow_the_corpus_in_smaller_batches_of_their_own(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            artifact_dir = Path(tmp_dir)
+
+            batches = build_coverage_batches(
+                image='coverage-image',
+                fuzz_target='target',
+                input_mode='in_process',
+                inputs=[artifact_dir / 'corpus'],
+                artifact_dir=artifact_dir,
+                timeout_s=1.0,
+                container_prefix='fm-run-cov-7-trial',
+                crashes=[artifact_dir / f'crash-{index}' for index in range(65)],
+            )
+
+        self.assertEqual([(1, False), (64, True), (1, True)], [(len(batch.inputs), batch.crash_inputs) for batch in batches])
+        self.assertEqual(
+            ['fm-run-cov-7-trial-000000', 'fm-run-cov-7-trial-000001', 'fm-run-cov-7-trial-000002'],
+            [batch.container_name for batch in batches],
+        )
+
+    def test_crash_batches_ask_the_worker_to_replay_crashes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            docker = Mock()
+            docker.container_path.side_effect = str
+
+            with patch('fuzzmeter.repro.coverage_measure.DockerClient', return_value=docker):
+                for crash_inputs in (False, True):
+                    execute_coverage_batch(
+                        docker_runtime=Mock(),
+                        image='coverage-image',
+                        fuzz_target='target',
+                        input_mode='file',
+                        inputs=[root / 'input'],
+                        batch_profdata_path=root / 'batch.profdata',
+                        diagnostics_dir=root / 'diagnostics',
+                        crash_inputs=crash_inputs,
+                    )
+
+        self.assertEqual([False, True], ['FM_CRASH_INPUTS' in call.kwargs['env'] for call in docker.run.call_args_list])
+
     def test_execute_coverage_batches_calls_progress_for_each_batch(self) -> None:
         batches = [
             CoverageBatch(
@@ -413,6 +455,42 @@ class CoverageMeasureTest(unittest.TestCase):
         self.assertEqual(1, context['inputs']['status_counts']['failed'])
         self.assertEqual(3, context['inputs']['profiles_lost_to_batch_mate_crash'])
         self.assertEqual(3, context['repetitions']['n'])
+
+    def test_measurement_context_describes_the_corpus_replay_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            batches = [
+                CoverageBatch(
+                    image='coverage-image@sha256:abc',
+                    fuzz_target='target',
+                    input_mode='in_process',
+                    inputs=[root / name for name in names],
+                    profdata_path=root / f'{index}.profdata',
+                    diagnostics_dir=root / f'diag{index}',
+                    timeout_s=1.0,
+                    crash_inputs=crash_inputs,
+                )
+                for index, (names, crash_inputs) in enumerate(((['a'], False), (['x', 'y'], True)))
+            ]
+            for batch, status_counts in zip(batches, ({'ok': 1}, {'failed': 2}), strict=True):
+                (batch.diagnostics_dir / 'out').mkdir(parents=True)
+                (batch.diagnostics_dir / 'out' / 'input_exec_diagnostics.json').write_text(
+                    json.dumps({'status_counts': status_counts}),
+                    encoding='utf-8',
+                )
+
+            context = coverage_measurement_context(
+                batches=batches,
+                input_mode='in_process',
+                image='coverage-image@sha256:abc',
+                snapshot_tick=7,
+                repetitions=1,
+            )
+
+        # The crashes fail as expected; they neither flag the inputs nor count as lost profiles.
+        self.assertEqual(1, context['measurement']['batch_size'])
+        self.assertEqual(0, context['inputs']['status_counts']['failed'])
+        self.assertEqual(0, context['inputs']['profiles_lost_to_batch_mate_crash'])
 
     def test_measurement_context_without_new_inputs_keeps_the_target_input_mode(self) -> None:
         context = coverage_measurement_context(

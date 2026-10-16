@@ -26,7 +26,6 @@ from ..docker import DockerRuntime
 from ..trial.models import ReplayTrialInstance, TrialInstance
 from .collector import collect_snapshots
 from .coverage import process_snapshot_coverage
-from .crashes import process_snapshot_crashes
 from .progress import SnapshotProgress
 from .resource_telemetry import ResourceTelemetryCollector
 
@@ -363,7 +362,7 @@ class SnapshotScheduler:
         )
         self._update_run_progress(now_ts=int(time.time()))
 
-        coverage_snapshots, crash_snapshots = collect_snapshots(
+        snapshots = collect_snapshots(
             db_path=self.db_path,
             run_id=self.run_id,
             docker_runtime=self.docker_runtime,
@@ -372,7 +371,7 @@ class SnapshotScheduler:
             jobs=jobs,
         )
 
-        if coverage_snapshots or write_export:
+        if snapshots or write_export:
             cur_time = time.time()
             process_snapshot_coverage(
                 db=db,
@@ -381,7 +380,7 @@ class SnapshotScheduler:
                 tick_idx=last.tick_idx,
                 ts=max(item.end_ts for item in items),
                 jobs=jobs,
-                snapshots=coverage_snapshots,
+                snapshots=snapshots,
                 # Trials only join the campaign, so the latest tick knows all of them.
                 campaign_trials=last.campaign_trials,
                 docker_runtime=self.docker_runtime,
@@ -389,20 +388,7 @@ class SnapshotScheduler:
                 progress=self._progress,
             )
             db.commit()
-            LOG.debug('Coverage processing of %s tick finished in %.1f seconds', last.tick_idx, time.time() - cur_time)
-
-        if crash_snapshots:
-            cur_time = time.time()
-            process_snapshot_crashes(
-                db_path=self.db_path,
-                run_id=self.run_id,
-                tick_idx=last.tick_idx,
-                jobs=jobs,
-                snapshots=crash_snapshots,
-                docker_runtime=self.docker_runtime,
-                progress=self._progress,
-            )
-            LOG.debug('Crash processing of %s tick finished in %.1f seconds', last.tick_idx, time.time() - cur_time)
+            LOG.debug('Replay of %s tick finished in %.1f seconds', last.tick_idx, time.time() - cur_time)
 
         for item in items:
             db_snapshot.mark_tick_completed(db, run_id=self.run_id, idx=item.tick_idx)

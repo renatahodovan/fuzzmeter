@@ -47,7 +47,6 @@ class SnapshotProgress:
         self._run_bar = None
         self._scheduler_bar = None
         self._coverage_bar = None
-        self._crashes_bar = None
 
         if not self._enabled:
             return
@@ -92,17 +91,7 @@ class SnapshotProgress:
             dynamic_ncols=True,
             colour='green',
         )
-        self._crashes_bar = tqdm(
-            total=1,
-            desc='Crashes',
-            unit='job',
-            position=run_position + 3,
-            leave=True,
-            dynamic_ncols=True,
-            colour='red',
-        )
         self.idle_coverage()
-        self.idle_crashes()
         self.update_scheduler(scheduled_ticks=0, processed_ticks=0, lag_seconds=None)
 
     def close(self) -> None:
@@ -110,13 +99,12 @@ class SnapshotProgress:
         if not self._enabled:
             return
         with self._lock:
-            for bar in (self._crashes_bar, self._coverage_bar, self._scheduler_bar, self._run_bar, self._campaign_bar):
+            for bar in (self._coverage_bar, self._scheduler_bar, self._run_bar, self._campaign_bar):
                 if bar is not None:
                     bar.close()
             self._run_bar = None
             self._scheduler_bar = None
             self._coverage_bar = None
-            self._crashes_bar = None
             self._campaign_bar = None
             self._restore_logging_handlers()
 
@@ -187,17 +175,6 @@ class SnapshotProgress:
         '''Show that no coverage task is currently running.'''
         self._idle_task(self._coverage_bar, desc='Coverage')
 
-    def start_crashes(self, *, tick_idx: int, total: int) -> None:
-        '''Prepare the fixed crash reproduction bar for a new tick.'''
-        self._start_task(self._crashes_bar, desc=f'Crashes [{tick_idx}]', total=total)
-
-    def step_crashes(self) -> None:
-        '''Advance the fixed crash reproduction bar by one unit.'''
-        self._step_task(self._crashes_bar)
-
-    def idle_crashes(self) -> None:
-        '''Show that no crash reproduction task is currently running.'''
-        self._idle_task(self._crashes_bar, desc='Crashes')
 
     def _start_task(self, bar, *, desc: str, total: int) -> None:
         if bar is None:

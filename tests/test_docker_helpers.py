@@ -160,7 +160,6 @@ class DockerHelperTest(unittest.TestCase):
             run_sources = {'libfuzzer': root_path / 'fuzzer_run' / 'libfuzzer'}
             instrumentation_sources = {
                 'coverage': root_path / 'instrumentation_build' / 'coverage',
-                'asan': root_path / 'instrumentation_build' / 'asan',
             }
 
             for path in (
@@ -211,7 +210,6 @@ class DockerHelperTest(unittest.TestCase):
             run_sources = {'libfuzzer': root_path / 'fuzzer_run' / 'libfuzzer'}
             instrumentation_sources = {
                 'coverage': root_path / 'instrumentation_build' / 'coverage',
-                'asan': root_path / 'instrumentation_build' / 'asan',
             }
 
             for path in (
@@ -244,12 +242,11 @@ class DockerHelperTest(unittest.TestCase):
             )
 
         self.assertIn(
-            'targets = ["runner_libfuzzer_bench-target", "coverage_runner_bench-target", "crash_runner_bench-target"]',
+            'targets = ["runner_libfuzzer_bench-target", "coverage_runner_bench-target"]',
             bake_hcl,
         )
         self.assertIn('tags       = ["fuzzmeter/runner-libfuzzer-bench-target:dev"]', bake_hcl)
         self.assertIn('tags       = ["fuzzmeter/coverage-runner-bench-target:dev"]', bake_hcl)
-        self.assertIn('tags       = ["fuzzmeter/asan-runner-bench-target:dev"]', bake_hcl)
         self.assertNotIn('fuzzmeter/campaign-builder-', bake_hcl)
         self.assertNotIn('fuzzmeter/fuzzer-builder-', bake_hcl)
         self.assertNotIn('fuzzmeter/instrumentation-builder-', bake_hcl)
@@ -277,7 +274,6 @@ class DockerHelperTest(unittest.TestCase):
             }
             instrumentation_sources = {
                 'coverage': root_path / 'instrumentation_build' / 'coverage',
-                'asan': root_path / 'instrumentation_build' / 'asan',
             }
 
             for path in (
@@ -345,7 +341,6 @@ class DockerHelperTest(unittest.TestCase):
             run_sources = {'local': root_path / 'fuzzer_run' / 'local'}
             instrumentation_sources = {
                 'coverage': root_path / 'instrumentation_build' / 'coverage',
-                'asan': root_path / 'instrumentation_build' / 'asan',
             }
 
             for path in (
@@ -406,7 +401,6 @@ class DockerHelperTest(unittest.TestCase):
             run_sources = {'local': root_path / 'fuzzer_run' / 'local'}
             instrumentation_sources = {
                 'coverage': root_path / 'instrumentation_build' / 'coverage',
-                'asan': root_path / 'instrumentation_build' / 'asan',
             }
 
             for path in (

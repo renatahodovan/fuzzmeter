@@ -27,7 +27,7 @@ from ..docker import DockerRuntime
 from ..fuzzers import FuzzerLoader
 from ..repro import ingest as repro_ingest
 from ..trial.models import TrialInstance
-from .trial_snapshot import TrialCoverageSnapshot, TrialCrashSnapshot
+from .trial_snapshot import TrialCoverageSnapshot
 
 LOG = logging.getLogger(__name__)
 CUSTOM_METRICS_WARN_BYTES = 1024 * 1024
@@ -41,11 +41,11 @@ def collect_snapshots(
     due: Sequence[tuple[TrialInstance, int, int]],
     replay_mode: bool,
     jobs: int,
-) -> tuple[list[TrialCoverageSnapshot], list[TrialCrashSnapshot]]:
+) -> list[TrialCoverageSnapshot]:
     '''Collect snapshot work for every due (trial, tick index, snapshot time) at once.'''
     LOG.debug('\tCollect snapshot data for ticks %s', sorted({tick_idx for _, tick_idx, _ in due}))
     if not due:
-        return [], []
+        return []
 
     trial_jobs = min(len(due), jobs)
     start_time = time.time()
@@ -115,17 +115,14 @@ def collect_snapshots(
         ]
         finalized = [future.result() for future in finalize_futures]
 
-    coverage_results, crash_results = zip(*finalized, strict=True)
-    coverage_snapshots = [snapshot for snapshot in coverage_results if snapshot is not None]
-    crash_snapshots = [snapshot for snapshot in crash_results if snapshot is not None]
+    snapshots = [snapshot for snapshot in finalized if snapshot is not None]
 
     LOG.debug(
-        '\tSnapshot collection finished in %.1f seconds with %d coverage snapshots and %d crash snapshots',
+        '\tSnapshot collection finished in %.1f seconds with %d snapshots to replay',
         time.time() - start_time,
-        len(coverage_snapshots),
-        len(crash_snapshots),
+        len(snapshots),
     )
-    return coverage_snapshots, crash_snapshots
+    return snapshots
 
 
 def _collect_trial_input_files(
@@ -204,13 +201,13 @@ def _save_trial_snapshot(
     previous_snapshot: dict[str, Any] | None,
     detected_by_kind: dict[str, list[repro_ingest.DetectedFile]],
     processed_by_kind: dict[str, list[Path]],
-) -> tuple[TrialCoverageSnapshot | None, TrialCrashSnapshot | None]:
+) -> TrialCoverageSnapshot | None:
     '''Store one collected trial snapshot and return its pending work.'''
     # The final tick comes when the whole campaign ends, possibly long after the trial; the trial
     # is snapshotted at its end, while its files were still collected up to the tick.
     end_ts = min(end_ts, trial.start_ts + trial.config.trial_timeout)
     prev_corpus_count = 0 if previous_snapshot is None else _safe_int(previous_snapshot.get('corpus_files')) or 0
-    prepared_corpus_count = len(processed_by_kind['corpus'])
+    prepared_count = len(processed_by_kind['corpus']) + len(processed_by_kind['crashes'])
     stats = _read_stats(trial, tick_ts=end_ts)
     custom_metrics = _read_custom_metrics(trial, snapshot_dir=snapshot_dir, tick_ts=end_ts)
     if custom_metrics is not None:
@@ -244,24 +241,16 @@ def _save_trial_snapshot(
         if snapshot_id <= 0:
             raise RuntimeError(f'Could not save snapshot data for {tick_idx}. tick.')
 
-        coverage_snapshot = _build_trial_coverage_snapshot(
+        return _build_trial_coverage_snapshot(
             db=db,
             run_id=run_id,
             trial=trial,
             snapshot_id=snapshot_id,
             snapshot_dir=snapshot_dir,
             tick_idx=tick_idx,
-            prepared_corpus_count=prepared_corpus_count,
+            prepared_count=prepared_count,
             previous_snapshot=previous_snapshot,
         )
-
-    return coverage_snapshot, _build_trial_crash_snapshot(
-        trial=trial,
-        snapshot_id=snapshot_id,
-        snapshot_dir=snapshot_dir,
-        tick_idx=tick_idx,
-        crash_files=processed_by_kind['crashes'],
-    )
 
 
 def _build_trial_coverage_snapshot(
@@ -272,10 +261,11 @@ def _build_trial_coverage_snapshot(
     snapshot_id: int,
     snapshot_dir: Path,
     tick_idx: int,
-    prepared_corpus_count: int,
+    prepared_count: int,
     previous_snapshot: dict[str, Any] | None,
 ) -> TrialCoverageSnapshot | None:
-    if prepared_corpus_count > 0:
+    # The crashes are replayed together with the corpus, and they add their coverage up to the crash.
+    if prepared_count > 0:
         return TrialCoverageSnapshot(
             trial=trial,
             snapshot_id=snapshot_id,
@@ -300,35 +290,6 @@ def _build_trial_coverage_snapshot(
         )
 
     return None
-
-
-def _build_trial_crash_snapshot(
-    *,
-    trial: TrialInstance,
-    snapshot_id: int,
-    snapshot_dir: Path,
-    tick_idx: int,
-    crash_files: list[Path],
-) -> TrialCrashSnapshot | None:
-    if not crash_files:
-        return None
-
-    snapshot_crashes_dir = snapshot_dir / 'crashes'
-    snapshot_crash_files = [
-        repro_ingest.DetectedFile(
-            rel_path=path.relative_to(snapshot_crashes_dir).as_posix(),
-            abs_src=path,
-            mtime_ns=path.stat().st_mtime_ns,
-        )
-        for path in crash_files
-    ]
-    return TrialCrashSnapshot(
-        trial=trial,
-        snapshot_id=snapshot_id,
-        snapshot_dir=snapshot_dir,
-        tick_idx=tick_idx,
-        crash_files=snapshot_crash_files,
-    )
 
 
 def _detect_replay_files(

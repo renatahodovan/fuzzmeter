@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fuzzmeter.resources.instrumentation.coverage import build as coverage_build
 from fuzzmeter.resources.instrumentation.utils import report_exit, restore_directory
 
 
@@ -48,6 +49,28 @@ class InstrumentationUtilsTest(unittest.TestCase):
 
             self.assertEqual(['original'], [path.name for path in directory.iterdir()])
             self.assertEqual('original', (directory / 'original').read_text(encoding='utf-8'))
+
+
+class CoverageBuildTest(unittest.TestCase):
+    '''Verify the sanitizer flags of the replay build.'''
+
+    def test_function_type_check_is_left_out_of_c_only(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp_dir,
+            patch.dict('os.environ', {'CFLAGS': '', 'CXXFLAGS': '', 'LDFLAGS': ''}),
+            patch.object(coverage_build, 'COVERAGE_BUILD_METADATA_PATH', Path(tmp_dir) / 'coverage-build.json'),
+            patch.object(coverage_build.subprocess, 'check_output', return_value='clang version 18.1.3\n'),
+            patch.object(coverage_build, 'link_profile_hook_into_libfuzzer'),
+            patch.object(coverage_build.utils, 'build_benchmark'),
+            patch.object(coverage_build.utils, 'get_build_env', return_value={}),
+        ):
+            coverage_build.build()
+            cflags = coverage_build.os.environ['CFLAGS'].split()
+            cxxflags = coverage_build.os.environ['CXXFLAGS'].split()
+
+        self.assertEqual('-fno-sanitize=function', cflags[-1])
+        self.assertNotIn('-fno-sanitize=function', cxxflags)
+        self.assertIn('function', [check for flag in cxxflags if flag.startswith('-fsanitize=') for check in flag.split('=', 1)[1].split(',')])
 
 
 if __name__ == '__main__':

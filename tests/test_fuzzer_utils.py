@@ -128,6 +128,7 @@ fuzz_targets:
                  patch.object(coverage_build.subprocess, 'check_output', return_value='clang version 18.1.3\n'), \
                  patch.object(coverage_build.utils, 'get_build_env', return_value={}), \
                  patch.object(coverage_build.utils, 'apply_configured_env'), \
+                 patch.object(coverage_build, 'link_profile_hook_into_libfuzzer'), \
                  patch.object(coverage_build.utils, 'build_benchmark'):
                 coverage_build.build()
                 cflags = os.environ['CFLAGS'].split()

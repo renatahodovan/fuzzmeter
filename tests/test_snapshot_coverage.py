@@ -115,6 +115,7 @@ class SnapshotCoverageTest(unittest.TestCase):
                  patch('fuzzmeter.snapshot.coverage.build_coverage_batches', return_value=[Mock()]), \
                  patch('fuzzmeter.snapshot.coverage.execute_coverage_batches') as execute_batches, \
                  patch('fuzzmeter.snapshot.coverage.apply_snapshot_summary'), \
+                 patch('fuzzmeter.snapshot.coverage.repro_bugs'), \
                  patch('fuzzmeter.snapshot.coverage.run_parallel_jobs', side_effect=lambda **kwargs: [{}] * kwargs['total']) as run_merges:
                 process_snapshot_coverage(
                     db=Mock(),

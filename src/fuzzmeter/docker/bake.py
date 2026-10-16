@@ -20,7 +20,6 @@ from ..config.models import Fuzzer
 
 INSTRUMENTATION_PROFILES = (
     ('coverage', 'coverage_runner'),
-    ('asan', 'crash_runner'),
 )
 ENTRY_BUILDER_MEMORY_LIMIT = '4g'
 DEFAULT_DOCKER_PLATFORM = 'linux/amd64'

@@ -5,7 +5,7 @@
 # This file may not be copied, modified, or distributed except
 # according to those terms.
 
-'''Run coverage replay containers and promote their output artifacts.'''
+'''Run snapshot replay containers and promote their coverage artifacts.'''
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import logging
 import os
 import shutil
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -25,9 +26,11 @@ from .memory_budget import MEMORY_BUDGET
 
 LOG = logging.getLogger(__name__)
 DEFAULT_COVERAGE_BATCH_SIZE = 256
+DEFAULT_CRASH_BATCH_SIZE = 64
 COVERAGE_PIPELINE_ATTEMPTS = 3
 # Written by the coverage worker next to its other outputs.
 RESOURCE_USAGE_FILE = 'resource-usage.json'
+CRASHES_FILE = 'crashes.json'
 
 
 class CoveragePipelineError(RuntimeError):
@@ -47,6 +50,8 @@ class CoverageBatch:
     timeout_s: float
     container_name: str | None = None
     trial_key: str | None = None
+    # Crashes that the fuzzer reported, replayed one by one for their reports.
+    crash_inputs: bool = False
 
 
 def build_coverage_batches(
@@ -59,19 +64,25 @@ def build_coverage_batches(
     timeout_s: float,
     container_prefix: str | None = None,
     trial_key: str | None = None,
+    crashes: Sequence[Path] = (),
 ) -> list[CoverageBatch]:
-    '''Create host-side coverage batches for one input set.'''
-    if not inputs:
+    '''Create host-side coverage batches for one input set and the crashes found with it.'''
+    if not inputs and not crashes:
         return []
 
     batch_root = artifact_dir / 'batches'
     diagnostics_root = artifact_dir / 'batch-diagnostics'
     input_batches = [
-        inputs[index:index + DEFAULT_COVERAGE_BATCH_SIZE]
-        for index in range(0, len(inputs), DEFAULT_COVERAGE_BATCH_SIZE)
+        *(
+            (inputs[index:index + DEFAULT_COVERAGE_BATCH_SIZE], False)
+            for index in range(0, len(inputs), DEFAULT_COVERAGE_BATCH_SIZE)
+        ),
+        *(
+            (list(crashes[index:index + DEFAULT_CRASH_BATCH_SIZE]), True)
+            for index in range(0, len(crashes), DEFAULT_CRASH_BATCH_SIZE)
+        ),
     ]
     batch_root.mkdir(parents=True, exist_ok=True)
-    batch_profdata_paths = [batch_root / f'batch_{index:06d}.profdata' for index in range(len(input_batches))]
 
     return [
         CoverageBatch(
@@ -79,13 +90,14 @@ def build_coverage_batches(
             fuzz_target=fuzz_target,
             input_mode=input_mode,
             inputs=input_batch,
-            profdata_path=batch_profdata_paths[index],
+            profdata_path=batch_root / f'batch_{index:06d}.profdata',
             diagnostics_dir=diagnostics_root / f'{index:06d}',
             timeout_s=timeout_s,
             container_name=f'{container_prefix}-{index:06d}' if container_prefix else None,
             trial_key=trial_key,
+            crash_inputs=crash_inputs,
         )
-        for index, input_batch in enumerate(input_batches)
+        for index, (input_batch, crash_inputs) in enumerate(input_batches)
     ]
 
 
@@ -114,6 +126,7 @@ def execute_coverage_batches(
                 timeout_s=batch.timeout_s,
                 container_name=batch.container_name,
                 trial_key=batch.trial_key,
+                crash_inputs=batch.crash_inputs,
             )
             for batch in batches
         ]
@@ -144,8 +157,9 @@ def execute_coverage_batch(
     timeout_s: float = 2.0,
     container_name: str | None = None,
     trial_key: str | None = None,
+    crash_inputs: bool = False,
 ) -> None:
-    '''Execute coverage inputs in one container and write their batch profile.'''
+    '''Execute coverage inputs in one container and write their batch profile and crashes.'''
     if not inputs:
         return
 
@@ -169,20 +183,23 @@ def execute_coverage_batch(
             out_dir.mkdir(parents=True, exist_ok=True)
             work_dir.mkdir(parents=True, exist_ok=True)
 
+            env = {
+                'FM_OUT_DIR': docker.container_path(out_dir),
+                'FM_TARGET_NAME': fuzz_target,
+                'FM_INPUT_MODE': input_mode,
+                'FM_INPUT_LIST': docker.container_path(input_list_path),
+                'FM_BATCH_PROFDATA_PATH': docker.container_path(batch_profdata_path),
+                'FM_TIMEOUT_S': str(timeout_s),
+                'FM_WORK_DIR': docker.container_path(work_dir),
+                'FM_LOG_LEVEL': str(os.environ.get('FM_LOG_LEVEL', 'INFO')).upper(),
+            }
+            if crash_inputs:
+                env['FM_CRASH_INPUTS'] = '1'
             with MEMORY_BUDGET.admit(('batch', image)):
                 docker.run(
                     image=image,
                     name=container_name,
-                    env={
-                        'FM_OUT_DIR': docker.container_path(out_dir),
-                        'FM_TARGET_NAME': fuzz_target,
-                        'FM_INPUT_MODE': input_mode,
-                        'FM_INPUT_LIST': docker.container_path(input_list_path),
-                        'FM_BATCH_PROFDATA_PATH': docker.container_path(batch_profdata_path),
-                        'FM_TIMEOUT_S': str(timeout_s),
-                        'FM_WORK_DIR': docker.container_path(work_dir),
-                        'FM_LOG_LEVEL': str(os.environ.get('FM_LOG_LEVEL', 'INFO')).upper(),
-                    },
+                    env=env,
                     volumes=[docker.out_volume()],
                     check=True,
                     kind='coverage',
@@ -380,9 +397,10 @@ def coverage_measurement_context(
     '''Summarize replay semantics and diagnostics for persisted provenance.
 
     The measurement mode follows from how the fuzz target takes its inputs, not from the
-    batches, because a measurement without new inputs has none.
+    batches, because a measurement without new inputs has none. It describes the replay of the
+    corpus; the crashes are replayed one by one for their reports, and their failures are expected.
     '''
-
+    batches = [batch for batch in batches if not batch.crash_inputs]
     status_counts = dict.fromkeys(('ok', 'timeout', 'failed', 'missing_profraw'), 0)
     for batch in batches:
         payload = _load_json(batch.diagnostics_dir / 'out' / 'input_exec_diagnostics.json')

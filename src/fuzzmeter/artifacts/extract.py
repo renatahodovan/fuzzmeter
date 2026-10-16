@@ -25,9 +25,8 @@ def extract_fuzz_binaries(
     built_root = run_dir / 'built_bins'
     fuzz_root = built_root / 'fuzz'
     coverage_root = built_root / 'coverage'
-    asan_root = built_root / 'asan'
 
-    for path in (fuzz_root, coverage_root, asan_root):
+    for path in (fuzz_root, coverage_root):
         path.mkdir(parents=True, exist_ok=True)
 
     docker = DockerClient(docker_runtime)
@@ -48,13 +47,6 @@ def extract_fuzz_binaries(
             image=case.images.coverage,
             binary_name=case.fuzz_target.fuzz_target,
             dst_dir=coverage_root / case.fuzz_target.ident,
-        )
-
-        _extract_named_binary_from_image(
-            docker=docker,
-            image=case.images.asan,
-            binary_name=case.fuzz_target.fuzz_target,
-            dst_dir=asan_root / case.fuzz_target.ident,
         )
 
     return fuzz_binaries

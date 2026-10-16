@@ -5,14 +5,14 @@
 # This file may not be copied, modified, or distributed except
 # according to those terms.
 
-'''Characterization tests for crash reproduction bug persistence.'''
+'''Characterization tests for crash classification and bug persistence.'''
 
 from __future__ import annotations
 
 import json
+import os
 import signal
 import tempfile
-import threading
 import unittest
 
 from pathlib import Path
@@ -20,70 +20,79 @@ from unittest.mock import Mock, patch
 
 from fuzzmeter.db import DB
 from fuzzmeter.fuzzers.models import OutputPaths
-from fuzzmeter.repro.bugs import reproduce_crash_batch, save_crash_hits
-from fuzzmeter.repro.ingest import DetectedFile
-from fuzzmeter.snapshot.crashes import process_snapshot_crashes
-from fuzzmeter.snapshot.trial_snapshot import TrialCrashSnapshot
+from fuzzmeter.repro.bugs import classify_batch_crashes, save_crash_hits
+from fuzzmeter.repro.coverage_measure import CRASHES_FILE, CoverageBatch
+from fuzzmeter.snapshot.coverage import process_snapshot_coverage
+from fuzzmeter.snapshot.trial_snapshot import TrialCoverageSnapshot
 from fuzzmeter.trial.models import TrialInstance, TrialLayout
 from tests.support.dbs import seeded_run_db
 from tests.support.trials import make_trial_config
 
 
 class ReproBugPersistenceTest(unittest.TestCase):
-    '''Verify persisted bug metadata and hit-count behavior.'''
+    '''Verify crash classification, persisted bug metadata and hit-count behavior.'''
 
     def test_worker_outcomes_only_classify_reproduced_crashes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            trial = _trial_instance(root)
-            crash_dir = root / 'snapshot' / 'crashes'
-            crash_dir.mkdir(parents=True)
-            crash = crash_dir / 'input'
+            snapshot_dir = root / 'snapshot'
+            crash = snapshot_dir / 'crashes' / 'input'
+            crash.parent.mkdir(parents=True)
             crash.write_bytes(b'test')
-            batch_root = crash_dir.parent / '.artifacts' / 'crash-repro' / 'batches' / '000000'
-            batch_root.mkdir(parents=True)
-            docker = Mock()
-            docker.container_path.side_effect = str
+            batch = _batch(root, inputs=[crash], crash_inputs=True)
             asan = 'ERROR: AddressSanitizer: heap-buffer-overflow'
             cases = [
-                (0, False, '', None),
-                (1, False, 'invalid arguments', None),
-                (124, True, '', None),
-                (124, True, asan, None),
-                (-signal.SIGKILL, False, '', None),
-                (-signal.SIGSEGV, False, '', 'crash|'),
-                (-signal.SIGABRT, False, '', 'crash|'),
-                (-7, False, '', 'crash|'),  # Linux SIGBUS, even on a macOS host.
-                (-10, False, '', None),  # Linux SIGUSR1, not macOS SIGBUS.
-                (1, False, asan, 'heap-buffer-overflow|'),
-                (0, False, 'runtime error: signed integer overflow', 'signed integer overflow|'),
+                (0, '', None),
+                (1, 'invalid arguments', None),
+                (None, '', None),  # A timeout.
+                (None, asan, None),
+                (-signal.SIGKILL, '', None),
+                (-signal.SIGSEGV, '', 'crash|'),
+                (-signal.SIGABRT, '', 'crash|'),
+                (-7, '', 'crash|'),  # Linux SIGBUS, even on a macOS host.
+                (-10, '', None),  # Linux SIGUSR1, not macOS SIGBUS.
+                (1, asan, 'heap-buffer-overflow|'),
+                (0, 'runtime error: signed integer overflow', 'signed integer overflow|'),
             ]
-            for returncode, timed_out, stderr, expected_key in cases:
-                with self.subTest(returncode=returncode, timed_out=timed_out, stderr=stderr):
-                    (batch_root / 'results.json').write_text(json.dumps([{
-                        'returncode': returncode, 'timeout': timed_out,
-                        'stdout': '', 'stderr': stderr,
-                    }]), encoding='utf-8')
-                    with patch('fuzzmeter.repro.bugs.DockerClient', return_value=docker):
-                        results = reproduce_crash_batch(
-                            docker_runtime=Mock(), trial=trial,
-                            snapshot_crashes_dir=crash_dir,
-                            crash_tests=[DetectedFile('input', crash, 10_000_000_000)],
-                            batch_index=0, tick_idx=1,
-                        )
+            for returncode, stderr, expected_key in cases:
+                with self.subTest(returncode=returncode, stderr=stderr):
+                    _write_crashes(batch, [{'index': 0, 'returncode': returncode, 'stdout': '', 'stderr': stderr}])
+                    with self.assertLogs('fuzzmeter.repro.bugs', 'WARNING') if expected_key is None else self.assertNoLogs('fuzzmeter.repro.bugs', 'WARNING'):
+                        results = classify_batch_crashes(batch=batch, snapshot_dir=snapshot_dir)
                     self.assertEqual([] if expected_key is None else [expected_key],
                                      [key for key, _, _ in results])
-                    self.assertTrue(docker.run.call_args.kwargs['check'])
             self.assertEqual(
                 'runtime error: signed integer overflow',
-                (
-                    crash_dir.parent
-                    / '.artifacts'
-                    / 'crash-repro'
-                    / 'input'
-                    / 'output.log'
-                ).read_text(encoding='utf-8'),
+                (snapshot_dir / '.artifacts' / 'crash-repro' / 'input' / 'output.log').read_text(encoding='utf-8'),
             )
+
+    def test_corpus_crashes_are_kept_with_the_crashes_of_the_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            snapshot_dir = root / 'snapshot'
+            inputs = []
+            for name, mtime_s in (('queue/a', 100), ('queue/b', 200)):
+                inputs.append(snapshot_dir / 'corpus' / name)
+                inputs[-1].parent.mkdir(parents=True, exist_ok=True)
+                inputs[-1].write_bytes(name.encode())
+                os.utime(inputs[-1], (mtime_s, mtime_s))
+            batch = _batch(root, inputs=inputs, crash_inputs=False)
+            _write_crashes(batch, [
+                {'index': 0, 'returncode': -signal.SIGKILL, 'stdout': '', 'stderr': ''},
+                {'index': 1, 'returncode': -signal.SIGABRT, 'stdout': '',
+                 'stderr': 'ERROR: AddressSanitizer: SEGV\n    #0 0x1 in parse /src/lib/parse.c:3\n'},
+            ])
+
+            with self.assertNoLogs('fuzzmeter.repro.bugs', 'WARNING'):
+                results = classify_batch_crashes(batch=batch, snapshot_dir=snapshot_dir)
+
+            self.assertEqual([('SEGV|parse', 200)], [(key, first_seen_ts) for key, _, first_seen_ts in results])
+            self.assertEqual(['queue/b'], [
+                path.relative_to(snapshot_dir / 'crashes').as_posix()
+                for path in (snapshot_dir / 'crashes').rglob('*')
+                if path.is_file()
+            ])
+            self.assertEqual(200, int((snapshot_dir / 'crashes' / 'queue' / 'b').stat().st_mtime))
 
     def test_duplicate_bug_key_uses_earliest_reproduction_metadata_and_counts_hits(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -101,8 +110,8 @@ class ReproBugPersistenceTest(unittest.TestCase):
                     'frames': ['early_func'], 'output': 'early output',
                 }, 10),
             ]
-            save_crash_hits(db_path=db_path, run_id='run', trial=trial,
-                            snapshot_id=7, reproduced=reproduced)
+            with DB.open(db_path) as db:
+                save_crash_hits(db=db, run_id='run', trial=trial, snapshot_id=7, reproduced=reproduced)
             bug, hits = _bug_and_hits(db_path)
 
         self.assertEqual('early-issue', bug['issue_type'])
@@ -113,59 +122,54 @@ class ReproBugPersistenceTest(unittest.TestCase):
         self.assertEqual(7, bug['first_seen_snapshot_id'])
         self.assertEqual(2, hits[7])
 
-    def test_snapshot_batches_are_combined_without_double_counting_on_retry(self) -> None:
+    def test_crashes_of_the_corpus_and_crash_batches_of_a_snapshot_are_combined(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             db_path = root / 'run.db'
             seeded_run_db(db_path)
             trial = _trial_instance(root)
-            snapshots = [
-                TrialCrashSnapshot(
-                    trial=trial, snapshot_id=snapshot_id,
-                    snapshot_dir=root / str(snapshot_id), tick_idx=1,
-                    crash_files=[DetectedFile(str(index), root / str(index), 0)
-                                 for index in range(count)],
+            snapshots = []
+            for snapshot_id, crash_count in ((7, 65), (9, 1)):
+                snapshot_dir = root / str(snapshot_id)
+                for index in range(crash_count):
+                    (snapshot_dir / 'crashes').mkdir(parents=True, exist_ok=True)
+                    (snapshot_dir / 'crashes' / f'{index:03d}').write_bytes(b'crash')
+                (snapshot_dir / 'corpus').mkdir()
+                (snapshot_dir / 'corpus' / 'input').write_bytes(b'corpus')
+                snapshots.append(TrialCoverageSnapshot(
+                    trial=trial, snapshot_id=snapshot_id, snapshot_dir=snapshot_dir, tick_idx=1,
+                ))
+            report = 'ERROR: AddressSanitizer: SEGV\n    #0 0x1 in func /src/lib.c:3\n'
+
+            def execute(*, batches, **_):
+                # Every input crashes: the replay of the corpus finds a crash that the fuzzer missed.
+                for batch in batches:
+                    _write_crashes(batch, [
+                        {'index': index, 'returncode': -signal.SIGABRT, 'stdout': '', 'stderr': report}
+                        for index in range(len(batch.inputs))
+                    ])
+
+            with patch('fuzzmeter.snapshot.coverage.bootstrap_from_seed_baseline'), \
+                 patch('fuzzmeter.snapshot.coverage.execute_coverage_batches', side_effect=execute) as executed, \
+                 patch('fuzzmeter.snapshot.coverage.merge_trial_coverage_outputs', return_value={}), \
+                 patch('fuzzmeter.snapshot.coverage.apply_snapshot_summary'), \
+                 DB.open(db_path) as db:
+                process_snapshot_coverage(
+                    db=db, run_dir=root / 'run', run_id='run', tick_idx=1, ts=10, jobs=2,
+                    snapshots=snapshots, campaign_trials=[trial], docker_runtime=Mock(),
+                    write_export=False,
                 )
-                for snapshot_id, count in ((7, 65), (9, 1))
-            ]
-            later_batch_finished = threading.Event()
+                db.commit()
+            bug, hits = _bug_and_hits(db_path)
 
-            def reproduce(**kwargs):
-                (
-                    kwargs['snapshot_crashes_dir'].parent
-                    / '.artifacts'
-                    / 'crash-repro'
-                    / 'batches'
-                    / f"{kwargs['batch_index']:06d}"
-                ).mkdir(parents=True, exist_ok=True)
-                first_snapshot = kwargs['snapshot_crashes_dir'].parent.name == '7'
-                if first_snapshot and kwargs['batch_index'] == 0:
-                    self.assertTrue(later_batch_finished.wait(timeout=5))
-                else:
-                    later_batch_finished.set()
-                first_seen = 10 if kwargs['batch_index'] == 1 else 30
-                return [('bug-key', {
-                    'issue_type': 'crash', 'top_func': 'func', 'frames': ['func'],
-                    'output': str(first_seen),
-                }, first_seen)] * len(kwargs['crash_tests'])
+            self.assertEqual({7: 66, 9: 2}, hits)
+            self.assertEqual('SEGV|func', bug['bug_key'])
 
-            with patch('fuzzmeter.snapshot.crashes.repro_bugs.reproduce_crash_batch',
-                       side_effect=reproduce) as worker:
-                for _ in range(2):
-                    later_batch_finished.clear()
-                    process_snapshot_crashes(
-                        db_path=db_path, run_id='run', tick_idx=1,
-                        jobs=2, snapshots=snapshots, docker_runtime=Mock(),
-                    )
-                    bug, hits = _bug_and_hits(db_path)
-                    self.assertEqual({7: 65, 9: 1}, hits)
-                    self.assertEqual(10, bug['first_seen_ts'])
-                    self.assertEqual('10', bug['output'])
-                    for snapshot in snapshots:
-                        self.assertFalse(
-                            (snapshot.snapshot_dir / '.artifacts' / 'crash-repro' / 'batches').exists()
-                        )
-                self.assertEqual(6, worker.call_count)
+            # The corpus and crash batches of every trial snapshot share one replay pool.
+            self.assertEqual(
+                [(1, False), (64, True), (1, True), (1, False), (1, True)],
+                [(len(batch.inputs), batch.crash_inputs) for batch in executed.call_args.kwargs['batches']],
+            )
 
 
 def _bug_and_hits(db_path: Path) -> tuple[dict, dict[int, int]]:
@@ -176,6 +180,24 @@ def _bug_and_hits(db_path: Path) -> tuple[dict, dict[int, int]]:
     finally:
         db.close()
     return bugs[0], {int(row['snapshot_id']): int(row['hits']) for row in hits}
+
+
+def _batch(root: Path, *, inputs: list[Path], crash_inputs: bool) -> CoverageBatch:
+    return CoverageBatch(
+        image='coverage-image',
+        fuzz_target='target',
+        input_mode='in_process',
+        inputs=inputs,
+        profdata_path=root / 'batch.profdata',
+        diagnostics_dir=root / 'diagnostics',
+        timeout_s=1.0,
+        crash_inputs=crash_inputs,
+    )
+
+
+def _write_crashes(batch: CoverageBatch, crashes: list[dict]) -> None:
+    (batch.diagnostics_dir / 'out').mkdir(parents=True, exist_ok=True)
+    (batch.diagnostics_dir / 'out' / CRASHES_FILE).write_text(json.dumps(crashes), encoding='utf-8')
 
 
 def _trial_instance(root: Path) -> TrialInstance:

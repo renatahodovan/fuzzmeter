@@ -37,13 +37,12 @@ class InstalledResourcesTest(unittest.TestCase):
                     'campaign_build.py',
                     'coverage_sets.py',
                     'coverage_worker.py',
-                    'crash_worker.py',
                     'run_fuzzer.py',
                 ),
             ),
             (
                 instrumentation_resources(),
-                ('asan/Dockerfile', 'asan/build.py', 'coverage/Dockerfile', 'coverage/build.py'),
+                ('coverage/Dockerfile', 'coverage/build.py', 'coverage/profile_hook.c'),
             ),
         ):
             for path in files:

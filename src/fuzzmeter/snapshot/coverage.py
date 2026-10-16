@@ -5,7 +5,7 @@
 # This file may not be copied, modified, or distributed except
 # according to those terms.
 
-'''Run coverage measurement for snapshot corpus batches.'''
+'''Replay the snapshot inputs for coverage and crashes.'''
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from ..config import CampaignCase
 from ..db import DB
 from ..db import snapshot as db_snapshot
 from ..docker import DockerRuntime
+from ..repro import bugs as repro_bugs
 from ..repro.coverage_measure import (
     CoverageBatch,
     build_coverage_batches,
@@ -53,13 +54,18 @@ def process_snapshot_coverage(
     write_export: bool,
     progress: SnapshotProgress | None = None,
 ) -> None:
-    '''Process every coverage snapshot scheduled for a tick.'''
-    # Plan every trial batch before sharing the coverage execution pool.
+    '''Replay every trial snapshot scheduled for a tick and persist its coverage and bugs.
+
+    One sanitized coverage build replays the corpus and the crashes alike, so the corpus yields the
+    crashes that the fuzz build did not detect, and the crashes yield their coverage up to the crash.
+    '''
+    # Plan every trial batch before sharing the replay execution pool.
     measurements: list[tuple[TrialCoverageSnapshot, list[CoverageBatch]]] = []
     coverage_batches: list[CoverageBatch] = []
     for snapshot in snapshots:
         trial = snapshot.trial
         corpus_dir = snapshot.snapshot_dir / 'corpus'
+        crashes_dir = snapshot.snapshot_dir / 'crashes'
         latest_root = (
             trial_coverage_root(run_dir, trial.config.case)
             / trial.config.trial_key
@@ -72,7 +78,8 @@ def process_snapshot_coverage(
             bootstrap_from_seed_baseline(run_dir=run_dir, trial=trial, latest_root=latest_root, state_dir=state_dir)
 
         inputs = collect_inputs(corpus_dir) if corpus_dir.exists() else []
-        if not inputs:
+        crashes = collect_inputs(crashes_dir) if crashes_dir.exists() else []
+        if not inputs and not crashes:
             apply_snapshot_summary(
                 db=db,
                 run_dir=run_dir,
@@ -93,6 +100,7 @@ def process_snapshot_coverage(
             timeout_s=trial.config.fuzz_target.target_timeout_s * 2,
             container_prefix=f'fm-{run_id}-cov-{tick_idx}-{trial.config.trial_key}',
             trial_key=trial.config.trial_key,
+            crashes=crashes,
         )
         measurements.append((snapshot, batches))
         coverage_batches.extend(batches)
@@ -133,8 +141,8 @@ def process_snapshot_coverage(
         progress_step=progress.step_coverage if progress is not None else None,
     )
 
-    # Persist trial summaries only after every merge has succeeded.
-    for (snapshot, _), summary in zip(measurements, summaries, strict=True):
+    # Persist trial summaries and bugs only after every merge has succeeded.
+    for (snapshot, batches), summary in zip(measurements, summaries, strict=True):
         trial_config = snapshot.trial.config
         apply_snapshot_summary(
             db=db,
@@ -142,6 +150,17 @@ def process_snapshot_coverage(
             snapshot_id=snapshot.snapshot_id,
             out_root=trial_coverage_root(run_dir, trial_config.case) / trial_config.trial_key,
             summary=summary,
+        )
+        repro_bugs.save_crash_hits(
+            db=db,
+            run_id=run_id,
+            trial=snapshot.trial,
+            snapshot_id=snapshot.snapshot_id,
+            reproduced=[
+                crash
+                for batch in batches
+                for crash in repro_bugs.classify_batch_crashes(batch=batch, snapshot_dir=snapshot.snapshot_dir)
+            ],
         )
     if progress is not None:
         progress.idle_coverage()

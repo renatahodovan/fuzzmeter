@@ -132,13 +132,3 @@ COPY --from=runtime_base /opt/fuzzmeter/coverage_sets.py /opt/fuzzmeter/coverage
 COPY --from=runtime_base /opt/fuzzmeter/coverage_worker.py /opt/fuzzmeter/coverage_worker.py
 ENV PYTHONPATH=/opt/fuzzmeter
 ENV FM_TARGET_NAME=${TARGET_NAME}
-
-FROM instrumentation_runtime AS crash_runner
-ARG TARGET_NAME
-COPY --from=campaign_builder /src /src
-COPY --from=campaign_builder /work /work
-COPY --from=campaign_builder /out /out
-COPY --from=campaign_builder /benchmark.yaml /benchmark.yaml
-COPY --from=runtime_base /opt/fuzzmeter/crash_worker.py /opt/fuzzmeter/crash_worker.py
-ENV PYTHONPATH=/opt/fuzzmeter
-ENV FM_TARGET_NAME=${TARGET_NAME}

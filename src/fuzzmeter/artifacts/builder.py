@@ -153,7 +153,9 @@ def _copy_internal_instrumentation_sources(*, out_root: Path) -> dict[str, Path]
             build_dir = dst_dir / 'build'
             build_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_dir / 'Dockerfile', dst_dir / 'Dockerfile')
-            shutil.copy2(src_dir / 'build.py', build_dir / 'build.py')
+            for path in src_dir.iterdir():
+                if path.is_file() and path.name != 'Dockerfile':
+                    shutil.copy2(path, build_dir / path.name)
             (dst_dir / '__init__.py').write_text('', encoding='utf-8')
             (build_dir / '__init__.py').write_text('', encoding='utf-8')
             contexts[name] = context_root

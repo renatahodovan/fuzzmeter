@@ -450,6 +450,48 @@ class SnapshotCollectorTest(unittest.TestCase):
             self.assertEqual(('crash-1',), tuple(file.rel_path for file in crash_set.input_files))
             self.assertEqual(1, snapshot['crashes'])
 
+    def test_crashes_without_new_corpus_are_replayed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            db = DB.open(db_path)
+            ensure_schema(db)
+            db.exec('INSERT INTO runs(run_id, created_ts, config_src) VALUES(?,?,?)', ('run-1', 1, 'config'))
+            db.exec(
+                '''
+                INSERT INTO trials(trial_id, run_id, fuzzer, benchmark, fuzz_target, rep, status, started_ts)
+                VALUES(?,?,?,?,?,?,?,?)
+                ''',
+                (1, 'run-1', 'aflplusplus', 'bench', 'target', 0, 'running', 0),
+            )
+            db.close()
+            trial = _active_trial(root, started_ts=0)
+            crash = DetectedFile(rel_path='crash-1', abs_src=root / 'crash-1', mtime_ns=1)
+
+            with patch('fuzzmeter.snapshot.collector._read_stats', return_value={}), \
+                 patch('fuzzmeter.snapshot.collector._read_custom_metrics', return_value=None), \
+                 patch(
+                     'fuzzmeter.snapshot.collector.repro_ingest.detect_new_files',
+                     side_effect=lambda *, kind, **_: [] if kind == 'corpus' else [crash],
+                 ), \
+                 patch(
+                     'fuzzmeter.snapshot.collector.repro_ingest.prepare_input_sets',
+                     return_value=[[], [root / 'snap' / 'crashes' / 'crash-1']],
+                 ), \
+                 patch('fuzzmeter.snapshot.collector.db_snapshot.copy_seed_baseline_coverage_fields') as copy_coverage:
+                snapshots = collect_snapshots(
+                    db_path=db_path,
+                    run_id='run-1',
+                    docker_runtime=None,
+                    due=[(trial, 1, 100)],
+                    replay_mode=False,
+                    jobs=1,
+                )
+
+        # The crashes add their coverage up to the crash, so the snapshot does not inherit the old one.
+        self.assertEqual([(trial, 1)], [(snapshot.trial, snapshot.tick_idx) for snapshot in snapshots])
+        copy_coverage.assert_not_called()
+
     def test_collect_trial_snapshot_merges_the_roots_of_fuzzer_instances(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

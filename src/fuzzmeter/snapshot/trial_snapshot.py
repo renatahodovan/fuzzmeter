@@ -12,26 +12,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..repro import ingest as repro_ingest
 from ..trial.models import TrialInstance
 
 
 @dataclass(frozen=True)
 class TrialCoverageSnapshot:
-    '''Describe coverage processing work for one trial snapshot.'''
+    '''Describe the replay of the corpus and crash inputs of one trial snapshot.'''
 
     trial: TrialInstance
     snapshot_id: int
     snapshot_dir: Path
     tick_idx: int
-
-
-@dataclass(frozen=True)
-class TrialCrashSnapshot:
-    '''Describe crash reproduction work for one trial snapshot.'''
-
-    trial: TrialInstance
-    snapshot_id: int
-    snapshot_dir: Path
-    tick_idx: int
-    crash_files: list[repro_ingest.DetectedFile]

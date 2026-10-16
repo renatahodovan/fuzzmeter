@@ -24,7 +24,6 @@ from fuzzmeter.db import snapshot as db_snapshot
 from fuzzmeter.db import trials as db_trials
 from fuzzmeter.docker import DockerRuntime
 from fuzzmeter.fuzzers.models import OutputPaths
-from fuzzmeter.repro.ingest import DetectedFile
 from fuzzmeter.run.runner import (
     _live_resource_plan,
     _run_live_experiment,
@@ -39,7 +38,7 @@ from fuzzmeter.snapshot.scheduler import (
     SnapshotProcessingError,
     SnapshotScheduler,
 )
-from fuzzmeter.snapshot.trial_snapshot import TrialCoverageSnapshot, TrialCrashSnapshot
+from fuzzmeter.snapshot.trial_snapshot import TrialCoverageSnapshot
 from fuzzmeter.trial.models import ReplayTrialInstance, TrialConfig, TrialInstance, TrialLayout
 from fuzzmeter.trial.runner import run_one_trial
 from tests.support.trials import make_trial_config
@@ -559,24 +558,11 @@ class RunnerLoopTest(unittest.TestCase):
                 docker_runtime=None,
                 jobs=2,
             )
-            coverage_snapshot = TrialCoverageSnapshot(
+            snapshot = TrialCoverageSnapshot(
                 trial=trial,
                 snapshot_id=1,
                 snapshot_dir=trial.layout.snapshots_dir / 'snap_000001',
                 tick_idx=1,
-            )
-            crash_snapshot = TrialCrashSnapshot(
-                trial=trial,
-                snapshot_id=1,
-                snapshot_dir=trial.layout.snapshots_dir / 'snap_000001',
-                tick_idx=1,
-                crash_files=[
-                    DetectedFile(
-                        rel_path='id:000002',
-                        abs_src=trial.layout.crashes_dirs[0] / 'id:000002',
-                        mtime_ns=120_000_000_000,
-                    )
-                ],
             )
 
             db = DB.open(db_path)
@@ -584,10 +570,9 @@ class RunnerLoopTest(unittest.TestCase):
                 db_snapshot.insert_tick(db, run_id='run', idx=1, ts=130)
                 with patch(
                     'fuzzmeter.snapshot.scheduler.collect_snapshots',
-                    return_value=([coverage_snapshot], [crash_snapshot]),
+                    return_value=[snapshot],
                 ) as collect, \
-                     patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage') as process_coverage, \
-                     patch('fuzzmeter.snapshot.scheduler.process_snapshot_crashes') as process_crashes:
+                     patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage') as process_coverage:
                     scheduler._process_tick(
                         db=db,
                         items=[SnapshotData(
@@ -607,10 +592,8 @@ class RunnerLoopTest(unittest.TestCase):
             self.assertEqual([(trial, 1, 130)], collect.call_args.kwargs['due'])
             self.assertEqual(False, collect.call_args.kwargs['replay_mode'])
             process_coverage.assert_called_once()
-            self.assertEqual([coverage_snapshot], process_coverage.call_args.kwargs['snapshots'])
+            self.assertEqual([snapshot], process_coverage.call_args.kwargs['snapshots'])
             self.assertEqual((trial,), process_coverage.call_args.kwargs['campaign_trials'])
-            process_crashes.assert_called_once()
-            self.assertEqual([crash_snapshot], process_crashes.call_args.kwargs['snapshots'])
             self.assertEqual('completed', tick['status'])
             self.assertIsNone(tick['error'])
 
@@ -636,9 +619,9 @@ class RunnerLoopTest(unittest.TestCase):
             return_value=[[], [], [], [], [], []],
         ), patch(
             'fuzzmeter.snapshot.collector._save_trial_snapshot',
-            return_value=(None, None),
+            return_value=None,
         ):
-            coverage_snapshots, crash_snapshots = collect_snapshots(
+            snapshots = collect_snapshots(
                 db_path=Path('/tmp/unused.db'),
                 run_id='run',
                 docker_runtime=None,
@@ -647,12 +630,11 @@ class RunnerLoopTest(unittest.TestCase):
                 jobs=2,
             )
 
-        self.assertEqual([], coverage_snapshots)
-        self.assertEqual([], crash_snapshots)
+        self.assertEqual([], snapshots)
         self.assertGreaterEqual(len(seen_threads), 2)
 
     def test_collector_accepts_tick_without_active_trials(self) -> None:
-        coverage_snapshots, crash_snapshots = collect_snapshots(
+        snapshots = collect_snapshots(
             db_path=Path('/tmp/unused.db'),
             run_id='run',
             docker_runtime=None,
@@ -661,8 +643,7 @@ class RunnerLoopTest(unittest.TestCase):
             jobs=2,
         )
 
-        self.assertEqual([], coverage_snapshots)
-        self.assertEqual([], crash_snapshots)
+        self.assertEqual([], snapshots)
 
     def test_tick_worker_records_processing_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -819,8 +800,7 @@ class RunnerLoopTest(unittest.TestCase):
             scheduler.register(trial)
 
             with patch('fuzzmeter.snapshot.collector._read_stats', return_value={}), \
-                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage'), \
-                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_crashes'):
+                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage'):
                 scheduler.run_loop()
 
             db = DB.open(db_path)
@@ -873,8 +853,7 @@ class RunnerLoopTest(unittest.TestCase):
 
             with patch.object(scheduler, '_process_tick', side_effect=_record_pass), \
                  patch('fuzzmeter.snapshot.collector._read_stats', return_value={}), \
-                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage'), \
-                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_crashes'):
+                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage'):
                 scheduler.run_loop()
 
             db = DB.open(db_path)
