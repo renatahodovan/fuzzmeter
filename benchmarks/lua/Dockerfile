@@ -19,7 +19,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libprotobuf-dev \
         zlib1g-dev \
         libreadline-dev \
-        libunwind-dev && \
+        libunwind-dev \
+        zip && \
     rm -rf /var/lib/apt/lists/*
 
 RUN git clone https://github.com/ligurio/lunapark $SRC/testdir
@@ -35,5 +36,5 @@ COPY build.sh $SRC/testdir/
 COPY build.sh $SRC/
 COPY fuzz_lua.c $SRC/
 COPY benchmark.yaml /benchmark.yaml
-COPY fuzz_lua_seed_corpus.zip "${OUT}/fuzz_lua_seed_corpus.zip"
+COPY seeds/ $SRC/seeds
 COPY grammarinator/ $SRC/grammarinator

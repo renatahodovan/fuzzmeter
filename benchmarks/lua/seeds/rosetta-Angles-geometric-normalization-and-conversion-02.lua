@@ -1,0 +1,12 @@
+function g2d(n) return convert(n,"gradians","degrees") end
+function g2g(n) return convert(n,"gradians","gradians") end
+function g2m(n) return convert(n,"gradians","mils") end
+function g2r(n) return convert(n,"gradians","radians") end
+function m2d(n) return convert(n,"mils","degrees") end
+function m2g(n) return convert(n,"mils","gradians") end
+function m2m(n) return convert(n,"mils","mils")  end
+function m2r(n) return convert(n,"mils","radians") end
+function r2d(n) return convert(n,"radians","degrees") end
+function r2g(n) return convert(n,"radians","gradians") end
+function r2m(n) return convert(n,"radians","mils") end
+function r2r(n) return convert(n,"radians","radians") end

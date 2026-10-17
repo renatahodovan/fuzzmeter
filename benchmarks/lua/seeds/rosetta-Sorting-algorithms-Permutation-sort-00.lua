@@ -1,0 +1,25 @@
+function permute (list)
+  local function perm (list, n)
+    if n == 0 then coroutine.yield(list) end
+    for i = 1, n do
+      list[i], list[n] = list[n], list[i]
+      perm(list, n - 1)
+      list[i], list[n] = list[n], list[i]
+    end
+  end
+  return coroutine.wrap(function() perm(list, #list) end)
+end
+function inOrder (t)
+  for pos = 2, #t do
+    if t[pos] < t[pos - 1] then
+      return false
+    end
+  end
+  return true
+end
+local list = {2,3,1}                 --\   Written to match task pseudocode,
+local nextPermutation = permute(list) --\  more idiomatic would be:
+while not inOrder(list) do             --\
+  list = nextPermutation()             --/   for p in permute(list) do
+end                                   --/       stuffWith(p)
+print(table.unpack(list))            --/     end

@@ -105,6 +105,8 @@ fi
 $CC $CFLAGS $AFL_SAN_COV $EXTRA_FLAGS -I$LUALIB_PATH -c $SRC/fuzz_lua.c -o fuzz_lua.o
 $CXX $CXXFLAGS $AFL_SAN_COV fuzz_lua.o -o $OUT/fuzz_lua $LUALIB_PATH/liblua.a $LIB_FUZZING_ENGINE $AFL_RT
 
+zip -j -q "$OUT/fuzz_lua_seed_corpus.zip" "$SRC"/seeds/*.lua
+
 # If the dict filename is the same as your target binary name
 # (i.e. `%fuzz_target%.dict`), it will be automatically used.
 # If the name is different (e.g. because it is shared by several
