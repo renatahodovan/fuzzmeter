@@ -24,6 +24,7 @@ limitations under the License.
 #include <stdint.h>
 
 #include <signal.h>
+#include <time.h>
 
 #include "lua.h"
 
@@ -181,6 +182,39 @@ static int dochunk (lua_State *L, int status) {
 #define EOFMARK         "<eof>"
 #define marklen         (sizeof(EOFMARK)/sizeof(char) - 1)
 
+/*
+** The Lua program of an input is stopped once it has executed this many VM
+** instructions or run for this long (checked every INSTRUCTION_STEP). The
+** limits are enforced here, because libFuzzer's own timeout handler can
+** deadlock when its alarm interrupts the target inside malloc, which Lua
+** programs do all the time. The time limit is needed in addition to the
+** instruction limit, since an instruction that calls print() or string
+** functions in a loop costs orders of magnitude more than a plain jump.
+*/
+#define INSTRUCTION_STEP  1000
+#define INSTRUCTION_LIMIT 10000000
+#define TIME_LIMIT_NS     300000000LL
+
+static long instruction_steps;
+static long long start_ns;
+
+static long long now_ns (void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+static void instruction_limit_hook (lua_State *L, lua_Debug *ar) {
+  (void)ar;  /* unused arg. */
+  if (++instruction_steps > INSTRUCTION_LIMIT / INSTRUCTION_STEP ||
+      now_ns() - start_ns > TIME_LIMIT_NS) {
+    /* A script can catch the error with pcall() and go on, so the hook stays
+       installed and fires at every instruction from now on. */
+    lua_sethook(L, instruction_limit_hook, LUA_MASKCOUNT, 1);
+    luaL_error(L, "instruction limit exceeded");
+  }
+}
+
 int
 LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     lua_State *L = luaL_newstate();
@@ -192,6 +226,9 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     lua_pushcfunction(L, my_custom_print);
     lua_setglobal(L, "print");
     overwrite_io_functions(L);
+    instruction_steps = 0;
+    start_ns = now_ns();
+    lua_sethook(L, instruction_limit_hook, LUA_MASKCOUNT, INSTRUCTION_STEP);
 
     dochunk(L, luaL_loadbufferx(L, (const char *)data, size, "test", "t"));
 
