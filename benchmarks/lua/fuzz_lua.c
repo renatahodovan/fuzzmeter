@@ -91,6 +91,75 @@ void overwrite_io_functions(lua_State *L) {
 }
 
 /*
+** Replace functions of the standard library that would act on the process
+** or its environment instead of computing something: loading C libraries,
+** running programs, touching files, ending the process, reading stdin
+** (dofile() and loadfile() without a name), or changing the global locale.
+*/
+static void neuter_functions (lua_State *L, const char *table,
+                              const char *const *names) {
+  if (table != NULL) {
+    lua_getglobal(L, table);
+    if (!lua_istable(L, -1)) {
+      lua_pop(L, 1);
+      return;
+    }
+  }
+  else
+    lua_pushglobaltable(L);
+  for (; *names != NULL; names++) {
+    lua_pushcfunction(L, dummy_io_noop);
+    lua_setfield(L, -2, *names);
+  }
+  lua_pop(L, 1);
+}
+
+static void restrict_libraries (lua_State *L) {
+  static const char *const base_fns[] = {"dofile", "loadfile", NULL};
+  static const char *const os_fns[] = {
+    "execute", "remove", "rename", "exit", "tmpname", "getenv", "setlocale", NULL};
+  static const char *const debug_fns[] = {"sethook", "debug", NULL};
+  static const char *const package_fns[] = {"loadlib", "searchpath", NULL};
+  neuter_functions(L, NULL, base_fns);
+  neuter_functions(L, "os", os_fns);
+  neuter_functions(L, "debug", debug_fns);
+  neuter_functions(L, "package", package_fns);
+  /* require() still finds the loaded libraries, but looks for no file: only
+     its searcher of the preloaded modules is kept. */
+  lua_getglobal(L, "package");
+  lua_getfield(L, -1, "searchers");
+  for (lua_Integer i = luaL_len(L, -1); i > 1; i--) {
+    lua_pushnil(L);
+    lua_rawseti(L, -2, i);
+  }
+  lua_pop(L, 2);
+}
+
+/*
+** Memory budget of a Lua state. Allocations above it fail, which Lua
+** reports as a "not enough memory" error, instead of the process growing
+** until libFuzzer's rss limit (or the OOM killer) ends it.
+*/
+#define MEMORY_LIMIT_BYTES (256UL * 1024 * 1024)
+
+static void *limited_alloc (void *ud, void *ptr, size_t osize, size_t nsize) {
+  size_t *used = (size_t *)ud;
+  if (ptr == NULL)
+    osize = 0;  /* osize is a type tag for new blocks */
+  if (nsize == 0) {
+    free(ptr);
+    *used -= osize;
+    return NULL;
+  }
+  if (nsize > osize && *used - osize + nsize > MEMORY_LIMIT_BYTES)
+    return NULL;
+  void *block = realloc(ptr, nsize);
+  if (block != NULL)
+    *used = *used - osize + nsize;
+  return block;
+}
+
+/*
 ** Hook set by signal function to stop the interpreter.
 */
 static void lstop (lua_State *L, lua_Debug *ar) {
@@ -217,7 +286,13 @@ static void instruction_limit_hook (lua_State *L, lua_Debug *ar) {
 
 int
 LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-    lua_State *L = luaL_newstate();
+    size_t used = 0;
+#if LUA_VERSION_NUM >= 505
+    /* The fixed seed of the string hashes keeps the runs reproducible. */
+    lua_State *L = lua_newstate(limited_alloc, &used, 0);
+#else
+    lua_State *L = lua_newstate(limited_alloc, &used);
+#endif
     if (L == NULL) {
         return 0;
     }
@@ -226,6 +301,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     lua_pushcfunction(L, my_custom_print);
     lua_setglobal(L, "print");
     overwrite_io_functions(L);
+    restrict_libraries(L);
     instruction_steps = 0;
     start_ns = now_ns();
     lua_sethook(L, instruction_limit_hook, LUA_MASKCOUNT, INSTRUCTION_STEP);
