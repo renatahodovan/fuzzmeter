@@ -4,7 +4,9 @@ import logging
 import math
 import os
 import re
+import signal
 import subprocess
+import time
 
 from pathlib import Path
 from typing import Any, Dict
@@ -61,7 +63,107 @@ def run_fuzzer(input_corpus, output_corpus, target_binary, extra_flags=None):
 
     command = [target_binary, *flags, output_corpus, input_corpus, *extra_flags]
     print('Running libFuzzer command:', ' '.join(command))
-    subprocess.check_output(command)
+    _run_command(command, idle_limit_s=_idle_limit_s(extra_flags))
+
+
+# A child job of a libFuzzer fork-mode run that makes no CPU progress for this long
+# is considered hung. libFuzzer's own -timeout is delivered by SIGALRM and its handler
+# can deadlock (e.g. when the alarm interrupts the target inside malloc), after which
+# the fork parent waits for the child forever.
+IDLE_LIMIT_MIN_S = 30.0
+IDLE_LIMIT_TIMEOUT_FACTOR = 10
+WATCHDOG_POLL_S = 0.5
+
+
+def _idle_limit_s(flags: list[str]) -> float:
+    timeout_s = 1.0
+    for flag in flags:
+        match = re.fullmatch(r'-timeout=(\d+)', flag)
+        if match:
+            timeout_s = float(match.group(1))
+    return max(IDLE_LIMIT_MIN_S, IDLE_LIMIT_TIMEOUT_FACTOR * timeout_s)
+
+
+def _read_proc_cpu(pid: int) -> tuple[str, int, str] | None:
+    """Return (state, utime+stime ticks, comm) of a process, None if it is gone."""
+    try:
+        with open(f'/proc/{pid}/stat', encoding='utf-8', errors='replace') as f:
+            stat = f.read()
+    except OSError:
+        return None
+    comm = stat[stat.index('(') + 1:stat.rindex(')')]
+    fields = stat[stat.rindex(')') + 2:].split()
+    try:
+        return fields[0], int(fields[11]) + int(fields[12]), comm
+    except (IndexError, ValueError):
+        return None
+
+
+def _kill_idle_children(parent_pid: int, comm: str, idle_limit_s: float,
+                        seen: dict[int, tuple[int, float]]) -> int:
+    """Kill children of the fuzzer (same process group, same executable name)
+    that are sleeping without any CPU progress for idle_limit_s. Returns the
+    number of processes killed."""
+    killed = 0
+    now = time.monotonic()
+    alive = set()
+    try:
+        entries = os.listdir('/proc')
+    except OSError:
+        return 0
+    for entry in entries:
+        if not entry.isdigit() or int(entry) == parent_pid:
+            continue
+        pid = int(entry)
+        info = _read_proc_cpu(pid)
+        if info is None or info[2] != comm:
+            continue
+        try:
+            if os.getpgid(pid) != parent_pid:
+                continue
+        except OSError:
+            continue
+        state, ticks, _ = info
+        alive.add(pid)
+        previous = seen.get(pid)
+        if previous is None or previous[0] != ticks:
+            seen[pid] = (ticks, now)
+        elif state in ('S', 'D') and now - previous[1] > idle_limit_s:
+            LOG.warning('libFuzzer child %d made no progress for %.0fs, killing it', pid, now - previous[1])
+            try:
+                os.kill(pid, signal.SIGKILL)
+                killed += 1
+            except OSError:
+                pass
+            seen.pop(pid, None)
+    for pid in list(seen):
+        if pid not in alive:
+            del seen[pid]
+    return killed
+
+
+def _run_command(command: list[str], idle_limit_s: float) -> None:
+    """Run libFuzzer and kill hung fork-mode children while it runs. The kills
+    show up as crashes for libFuzzer, which then goes on with the other jobs."""
+    proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, start_new_session=True)
+    comm = os.path.basename(command[0])[:15]
+    seen: dict[int, tuple[int, float]] = {}
+    kills = 0
+    try:
+        while True:
+            try:
+                proc.wait(timeout=WATCHDOG_POLL_S)
+                break
+            except subprocess.TimeoutExpired:
+                kills += _kill_idle_children(proc.pid, comm, idle_limit_s, seen)
+    except BaseException:
+        proc.kill()
+        proc.wait()
+        raise
+    if proc.returncode != 0 and not kills:
+        raise subprocess.CalledProcessError(proc.returncode, command)
+    if kills:
+        LOG.warning('libFuzzer exited with %d after %d hung children were killed', proc.returncode, kills)
 
 
 def _has_timeout_flag(flags: list[str]) -> bool:

@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -56,7 +58,7 @@ class FuzzerTargetTimeoutTest(unittest.TestCase):
                     'FM_FUZZER_RUNTIME_CONFIG_JSON': json.dumps({'args': []}),
                 },
                 clear=True,
-            ), patch('fuzzers.libfuzzer.run.fuzz.subprocess.check_output') as check_output:
+            ), patch.object(libfuzzer_fuzzer, '_run_command') as check_output:
                 libfuzzer_fuzzer.run_fuzzer(str(root / 'in'), str(root / 'out'), str(target))
 
         command = check_output.call_args.args[0]
@@ -75,7 +77,7 @@ class FuzzerTargetTimeoutTest(unittest.TestCase):
                     'FM_FUZZER_RUNTIME_CONFIG_JSON': json.dumps({'args': ['-timeout=9']}),
                 },
                 clear=True,
-            ), patch('fuzzers.libfuzzer.run.fuzz.subprocess.check_output') as check_output:
+            ), patch.object(libfuzzer_fuzzer, '_run_command') as check_output:
                 libfuzzer_fuzzer.run_fuzzer(str(root / 'in'), str(root / 'out'), str(target))
 
         command = check_output.call_args.args[0]
@@ -128,6 +130,70 @@ class FuzzerTargetTimeoutTest(unittest.TestCase):
         self.assertEqual(subprocess.DEVNULL, run.call_args.kwargs['stdout'])
         self.assertEqual(subprocess.DEVNULL, run.call_args.kwargs['stderr'])
         self.assertFalse(run.call_args.kwargs['check'])
+
+
+class LibFuzzerWatchdogTest(unittest.TestCase):
+    '''Verify hung fork-mode children are killed and healthy runs are untouched.'''
+
+    def _script(self, root: Path, body: str) -> str:
+        script = root / 'fakefuzz.py'
+        script.write_text(f'#!{sys.executable}\n{body}', encoding='utf-8')
+        script.chmod(0o755)
+        return str(script)
+
+    def test_hung_child_is_killed_and_run_finishes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            marker = root / 'child_pid'
+            # The parent starts a child of the same executable that ignores
+            # everything and sleeps, as a deadlocked signal handler would.
+            body = (
+                'import os, signal, sys, time\n'
+                'if len(sys.argv) > 1 and sys.argv[1] == "child":\n'
+                '    signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM, signal.SIGINT])\n'
+                f'    open({str(marker)!r}, "w").write(str(os.getpid()))\n'
+                '    signal.pause()\n'
+                'pid = os.fork()\n'
+                'if pid == 0:\n'
+                '    os.execv(sys.argv[0], [sys.argv[0], "child"])\n'
+                'os.waitpid(pid, 0)\n'
+                'sys.exit(77)\n'
+            )
+            fake = self._script(root, body)
+            with patch.object(libfuzzer_fuzzer, 'WATCHDOG_POLL_S', 0.05):
+                libfuzzer_fuzzer._run_command([fake], idle_limit_s=0.5)
+            pid = int(marker.read_text())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+
+    def test_failing_run_without_kills_raises(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            fake = self._script(Path(tmp_dir), 'import sys\nsys.exit(3)\n')
+            with self.assertRaises(subprocess.CalledProcessError):
+                libfuzzer_fuzzer._run_command([fake], idle_limit_s=30)
+
+    def test_busy_child_is_not_killed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            body = (
+                'import os, sys, time\n'
+                'if len(sys.argv) > 1 and sys.argv[1] == "child":\n'
+                '    end = time.time() + 1.5\n'
+                '    while time.time() < end:\n'
+                '        pass\n'
+                '    sys.exit(0)\n'
+                'pid = os.fork()\n'
+                'if pid == 0:\n'
+                '    os.execv(sys.argv[0], [sys.argv[0], "child"])\n'
+                '_, status = os.waitpid(pid, 0)\n'
+                'sys.exit(os.waitstatus_to_exitcode(status))\n'
+            )
+            fake = self._script(Path(tmp_dir), body)
+            with patch.object(libfuzzer_fuzzer, 'WATCHDOG_POLL_S', 0.05):
+                libfuzzer_fuzzer._run_command([fake], idle_limit_s=0.5)
+
+    def test_idle_limit_follows_timeout_flag(self) -> None:
+        self.assertEqual(30.0, libfuzzer_fuzzer._idle_limit_s(['-timeout=1']))
+        self.assertEqual(60.0, libfuzzer_fuzzer._idle_limit_s(['-timeout=6']))
 
 
 if __name__ == '__main__':
