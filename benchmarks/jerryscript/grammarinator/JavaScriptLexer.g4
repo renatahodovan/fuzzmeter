@@ -56,7 +56,7 @@ CloseBracket               : ']';
 OpenParen                  : '(';
 CloseParen                 : ')';
 OpenBrace                  : '{' {self.ProcessOpenBrace();};
-TemplateCloseBrace         :     '}' {self.IsInTemplateString()}? -> popMode;
+TemplateCloseBrace         :     '}' {self.IsTemplateExpressionEnd()}? {self.ExitTemplateExpression();} -> popMode;
 CloseBrace                 : '}' {self.ProcessCloseBrace();};
 SemiColon                  : ';';
 Comma                      : ',';
@@ -107,6 +107,8 @@ BitXorAssign               : '^=';
 BitOrAssign                : '|=';
 PowerAssign                : '**=';
 NullishCoalescingAssign    : '??=';
+LogicalAndAssign           : '&&=';
+LogicalOrAssign            : '||=';
 ARROW                      : '=>';
 
 /// Null Literals
@@ -128,7 +130,7 @@ DecimalLiteral:
 /// Numeric Literals
 
 HexIntegerLiteral    : '0' [xX] [0-9a-fA-F] ('_'? [0-9a-fA-F])*;
-OctalIntegerLiteral  : '0' [0-7]+ {not self.IsStrictMode()}?;
+OctalIntegerLiteral  : '0' ([0-7]+ | [0-7]* [89] [0-9]*) {not self.IsStrictMode()}?;
 OctalIntegerLiteral2 : '0' [oO] [0-7] ('_'? [0-7])*;
 BinaryIntegerLiteral : '0' [bB] [01] ('_'? [01])*;
 
@@ -613,8 +615,8 @@ UnexpectedCharacter : .                     -> channel(ERROR);
 mode TEMPLATE;
 
 BackTickInside                : '`'  {self.DecreaseTemplateDepth();} -> type(BackTick), popMode;
-TemplateStringStartExpression : '${' -> pushMode(DEFAULT_MODE);
-TemplateStringAtom            : ~[`];
+TemplateStringStartExpression : '${' {self.EnterTemplateExpression();} -> pushMode(DEFAULT_MODE);
+TemplateStringAtom            : '\\' ('u' HexDigit HexDigit HexDigit HexDigit | 'u' '{' HexDigit+ '}' | 'x' HexDigit HexDigit | .) | ~[`\\];
 
 // Fragment rules
 
@@ -625,12 +627,18 @@ fragment SingleStringCharacter: ~['\\\r\n] | '\\' EscapeSequence | LineContinuat
 fragment EscapeSequence:
     CharacterEscapeSequence
     | '0' // no digit ahead! TODO
+    | LegacyOctalEscapeSequence
+    | NonOctalDecimalEscapeSequence
     | HexEscapeSequence
     | UnicodeEscapeSequence
     | ExtendedUnicodeEscapeSequence
 ;
 
 fragment CharacterEscapeSequence: SingleEscapeCharacter | NonEscapeCharacter;
+
+fragment LegacyOctalEscapeSequence: [0-3] [0-7] [0-7]? | [4-7] [0-7]? | '0' [0-7];
+
+fragment NonOctalDecimalEscapeSequence: [89];
 
 fragment HexEscapeSequence: 'x' HexDigit HexDigit;
 

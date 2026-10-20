@@ -14,6 +14,8 @@ class JavaScriptLexerBase(Lexer):
         self.scopeStrictModes = []
         self.lastToken: Token = None
         self.templateDepth = 0
+        # The number of the unclosed braces in each ${ expression } that is being lexed.
+        self.templateBraces = []
 
         """Default value of strict mode
         Can be defined externally by setUseStrictDefault"""
@@ -57,12 +59,27 @@ class JavaScriptLexerBase(Lexer):
 
         return next_token
 
+    def IsTemplateExpressionEnd(self) -> bool:
+        return bool(self.templateBraces) and self.templateBraces[-1] == 0
+
+    def EnterTemplateExpression(self):
+        self.templateBraces.append(0)
+
+    def ExitTemplateExpression(self):
+        self.templateBraces.pop(-1)
+
     def ProcessOpenBrace(self):
+        if self.templateBraces:
+            self.templateBraces[-1] += 1
         self.useStrictCurrent = bool(self.scopeStrictModes) and (True if self.scopeStrictModes[-1] else self.useStrictDefault)
         self.scopeStrictModes.append(self.useStrictCurrent)
 
     def ProcessCloseBrace(self):
-        self.useStrictCurrent = bool(self.scopeStrictModes) and (True if self.scopeStrictModes.pop(-1) else self.useStrictDefault)
+        if self.templateBraces:
+            self.templateBraces[-1] -= 1
+        if self.scopeStrictModes:
+            self.scopeStrictModes.pop(-1)
+        self.useStrictCurrent = bool(self.scopeStrictModes) and (True if self.scopeStrictModes[-1] else self.useStrictDefault)
 
     def ProcessStringLiteral(self):
         if relativeImport:
@@ -116,6 +133,7 @@ class JavaScriptLexerBase(Lexer):
         self.scopeStrictModes = []
         self.lastToken: Token = None
         self.templateDepth = 0
+        self.templateBraces = []
         self.useStrictDefault = False
         self.useStrictCurrent = False
         super(JavaScriptLexerBase, self).reset()

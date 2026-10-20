@@ -31,6 +31,22 @@ class JavaScriptParserBase(Parser):
 
         return not self.here(JavaScriptParser.LineTerminator)
 
+    def notLineTerminatorAfterNext(self) -> bool:
+        """Returns {@code true} iff no line terminator (or a multi line comment with one) separates
+        the next token from the token after it. It tells the await operator from the await identifier
+        that ends the line."""
+        JavaScriptParser = self.parser()
+
+        index = self._input.LT(1).tokenIndex + 1
+        end = self._input.LT(2).tokenIndex
+        for i in range(index, end):
+            token = self._input.get(i)
+            if token.channel == Lexer.HIDDEN and (
+                    token.type == JavaScriptParser.LineTerminator
+                    or (token.type == JavaScriptParser.MultiLineComment and ('\r' in token.text or '\n' in token.text))):
+                return False
+        return True
+
     def notOpenBraceAndNotFunction(self) -> bool:
         JavaScriptParser = self.parser()
 

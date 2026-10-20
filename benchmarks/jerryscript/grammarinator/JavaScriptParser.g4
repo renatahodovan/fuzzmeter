@@ -123,7 +123,7 @@ ifStatement
     ;
 
 iterationStatement
-    : Do statement While '(' expressionSequence ')' eos                                                                     # DoStatement
+    : Do statement While '(' expressionSequence ')' SemiColon?                                                              # DoStatement
     | While '(' expressionSequence ')' statement                                                                            # WhileStatement
     | For '(' (expressionSequence | variableDeclarationList)? ';' expressionSequence? ';' expressionSequence? ')' statement # ForStatement
     | For '(' (singleExpression | forDeclaration) In expressionSequence ')' statement                                       # ForInStatement
@@ -255,7 +255,7 @@ privateIdentifier
     ;
 
 formalParameterList
-    : formalParameterArg (',' formalParameterArg)* (',' lastFormalParameterArg)?
+    : formalParameterArg (',' formalParameterArg)* (',' lastFormalParameterArg | ',')?
     | lastFormalParameterArg
     ;
 
@@ -302,6 +302,7 @@ propertyName
     : identifierName
     | StringLiteral
     | numericLiteral
+    | bigintLiteral
     | '[' singleExpression ']'
     ;
 
@@ -322,6 +323,7 @@ singleExpression
     | Class identifier? classTail                       # ClassExpression  // 1
     | singleExpression '?.' arguments                  # OptionalArgumentsExpression
     | singleExpression '?.' singleExpression            # OptionalChainExpression  // 2
+    | singleExpression '?.' privateIdentifier           # OptionalPrivateMemberExpression
     | singleExpression '?.'? '[' expressionSequence ']' # MemberIndexExpression  // 3
     | singleExpression '?'? '.' (privateIdentifier | identifierName)  # MemberDotExpression  // 4
     // Split to try `new Date()` first, then `new Date`.
@@ -341,7 +343,7 @@ singleExpression
     | '-' singleExpression                                                 # UnaryMinusExpression
     | '~' singleExpression                                                 # BitNotExpression
     | '!' singleExpression                                                 # NotExpression
-    | Await singleExpression                                               # AwaitExpression
+    | {self.notLineTerminatorAfterNext()}? Await singleExpression          # AwaitExpression
     | <assoc = right> singleExpression '**' singleExpression               # PowerExpression
     | singleExpression ('*' | '/' | '%') singleExpression                  # MultiplicativeExpression
     | singleExpression ('+' | '-') singleExpression                        # AdditiveExpression  // 24
@@ -410,7 +412,7 @@ bindingPropertyList
     ;
 
 bindingProperty
-    : bindingIdentifier
+    : bindingIdentifier initializer?
     | propertyName ':' bindingElement
     ;
 
@@ -471,6 +473,8 @@ assignmentOperator
     | '|='
     | '**='
     | '??='
+    | '&&='
+    | '||='
     ;
 
 literal
@@ -529,6 +533,7 @@ identifier
     | From
     | Yield
     | Of
+    | Await
     ;
 
 reservedWord
