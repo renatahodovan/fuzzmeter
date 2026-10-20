@@ -323,6 +323,16 @@ def create_seed_file_for_empty_corpus(input_corpus: str) -> None:
         file_handle.write('hi')
 
 
+def report_exit(command: list[str], returncode: int, *, stdout: str | bytes | None = None, stderr: str | bytes | None = None) -> None:
+    '''Print how a fuzzer process exited, and its output if it failed and the output was captured.'''
+    print(f'[fuzzmeter] {os.path.basename(command[0])} exited with code {returncode}', flush=True)
+    if returncode:
+        for name, output in (('stdout', stdout), ('stderr', stderr)):
+            if output:
+                print(f'[fuzzmeter] {name} of {os.path.basename(command[0])}:\n'
+                      f'{output if isinstance(output, str) else output.decode(errors="replace")}', flush=True)
+
+
 def _load_yaml_file(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}

@@ -160,6 +160,7 @@ def _run_command(command: list[str], idle_limit_s: float) -> None:
         proc.kill()
         proc.wait()
         raise
+    utils.report_exit(command, proc.returncode)
     if proc.returncode != 0 and not kills:
         raise subprocess.CalledProcessError(proc.returncode, command)
     if kills:

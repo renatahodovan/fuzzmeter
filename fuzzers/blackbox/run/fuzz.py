@@ -144,7 +144,9 @@ class BlackBoxFuzzer:
             output_dir=self.corpus_dir,
         )
         LOG.info('Running generator command: %s', ' '.join(command))
-        subprocess.run(command, check=True, timeout=self.generator_timeout_s)
+        result = subprocess.run(command, check=False, timeout=self.generator_timeout_s)
+        utils.report_exit(command, result.returncode)
+        result.check_returncode()
 
     def _copy_to_corpus(self, generated_path: Path) -> Path:
         corpus_path = self._next_corpus_path(generated_path.name)

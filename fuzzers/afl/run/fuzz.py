@@ -106,7 +106,8 @@ def run_afl_fuzz(input_corpus,
     print('[run_afl_fuzz] Running command: ' + ' '.join(command) + ' from ' + os.getcwd())
     cwd = f'/opt/fuzzmeter/fuzzers/{os.environ["FUZZER"]}'
     output = subprocess.DEVNULL if hide_output else None
-    subprocess.run(command, cwd=cwd, stdout=output, stderr=output, check=False)
+    result = subprocess.run(command, cwd=cwd, stdout=output, stderr=output, check=False)
+    utils.report_exit(command, result.returncode)
 
 
 def _has_timeout_flag(flags):

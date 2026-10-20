@@ -66,7 +66,9 @@ def fuzz(input_corpus, output_corpus, target_binary, input_mode: str):
         command.append('___FILE___')
 
     print('[fuzz] Running command: ' + ' '.join(command))
-    subprocess.check_call(command)
+    result = subprocess.run(command, check=False)
+    utils.report_exit(command, result.returncode)
+    result.check_returncode()
 
 def get_output_paths(live_out: Path) -> Dict[str, Any]:
     p = Path(live_out)
