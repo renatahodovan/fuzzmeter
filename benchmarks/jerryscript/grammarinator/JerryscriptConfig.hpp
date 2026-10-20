@@ -6,7 +6,7 @@
 // according to those terms.
 
 #include "JavaScriptGenerator.hpp"
-#include "JavaScriptSerializer.hpp"
+#include "JerryscriptSerializer.hpp"
 
 #define GRAMMARINATOR_GENERATOR JavaScriptGenerator
-#define GRAMMARINATOR_SERIALIZER JavaScriptSerializer
+#define GRAMMARINATOR_SERIALIZER JerryscriptSerializer

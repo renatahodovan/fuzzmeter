@@ -58,6 +58,30 @@ class JavaScriptParserBase(Parser):
 
         return self._input.LT(1).type == JavaScriptParser.CloseBrace
 
+    def notArrowFunctionBlock(self) -> bool:
+        """Returns {@code true} unless the last token closes the block body of an arrow function. An
+        arrow function is not the operand of an operator, a call or a member access, so the statement
+        ends after its body: `x => {}` and `(y)` on the next line are two statements, not a call."""
+        JavaScriptParser = self.parser()
+
+        token = self._input.LT(-1)
+        if token is None or token.type != JavaScriptParser.CloseBrace:
+            return True
+        depth = 0
+        for index in range(token.tokenIndex, -1, -1):
+            token = self._input.get(index)
+            if token.channel != Token.DEFAULT_CHANNEL:
+                continue
+            if token.type == JavaScriptParser.CloseBrace:
+                depth += 1
+            elif token.type == JavaScriptParser.OpenBrace:
+                depth -= 1
+                if depth == 0:
+                    previous = next((self._input.get(i) for i in range(index - 1, -1, -1)
+                                     if self._input.get(i).channel == Token.DEFAULT_CHANNEL), None)
+                    return previous is None or previous.type != JavaScriptParser.ARROW
+        return True
+
     def here(self, tokenType: int) -> bool:
         """
         Returns {@code true} iff on the current index of the parser's

@@ -321,19 +321,19 @@ expressionSequence
 singleExpression
     : anonymousFunction                                 # AnonymusFunctionExpression  // 0
     | Class identifier? classTail                       # ClassExpression  // 1
-    | singleExpression '?.' arguments                  # OptionalArgumentsExpression
-    | singleExpression '?.' singleExpression            # OptionalChainExpression  // 2
-    | singleExpression '?.' privateIdentifier           # OptionalPrivateMemberExpression
-    | singleExpression '?.'? '[' expressionSequence ']' # MemberIndexExpression  // 3
-    | singleExpression '?'? '.' (privateIdentifier | identifierName)  # MemberDotExpression  // 4
+    | singleExpression {self.notArrowFunctionBlock()}? '?.' arguments # OptionalArgumentsExpression
+    | singleExpression {self.notArrowFunctionBlock()}? '?.' singleExpression # OptionalChainExpression  // 2
+    | singleExpression {self.notArrowFunctionBlock()}? '?.' privateIdentifier # OptionalPrivateMemberExpression
+    | singleExpression {self.notArrowFunctionBlock()}? '?.'? '[' expressionSequence ']' # MemberIndexExpression  // 3
+    | singleExpression {self.notArrowFunctionBlock()}? '?'? '.' (privateIdentifier | identifierName) # MemberDotExpression  // 4
     // Split to try `new Date()` first, then `new Date`.
     | New identifier arguments                                             # NewExpression  // 5
     | New singleExpression arguments                                       # NewExpression  // 6
     | New singleExpression                                                 # NewExpression  // 7
-    | singleExpression arguments                                           # ArgumentsExpression  // 8
+    | singleExpression {self.notArrowFunctionBlock()}? arguments           # ArgumentsExpression  // 8
     | New '.' {self.n("target")}? identifier                           # MetaExpression // new.target
-    | singleExpression {self.notLineTerminator()}? '++'                    # PostIncrementExpression
-    | singleExpression {self.notLineTerminator()}? '--'                    # PostDecreaseExpression
+    | singleExpression {self.notArrowFunctionBlock()}? {self.notLineTerminator()}? '++' # PostIncrementExpression
+    | singleExpression {self.notArrowFunctionBlock()}? {self.notLineTerminator()}? '--' # PostDecreaseExpression
     | Delete singleExpression                                              # DeleteExpression
     | Void singleExpression                                                # VoidExpression
     | Typeof singleExpression                                              # TypeofExpression
@@ -344,25 +344,25 @@ singleExpression
     | '~' singleExpression                                                 # BitNotExpression
     | '!' singleExpression                                                 # NotExpression
     | {self.notLineTerminatorAfterNext()}? Await singleExpression          # AwaitExpression
-    | <assoc = right> singleExpression '**' singleExpression               # PowerExpression
-    | singleExpression ('*' | '/' | '%') singleExpression                  # MultiplicativeExpression
-    | singleExpression ('+' | '-') singleExpression                        # AdditiveExpression  // 24
-    | <assoc = right> singleExpression '??' singleExpression               # CoalesceExpression
-    | singleExpression ('<<' | '>>' | '>>>') singleExpression              # BitShiftExpression
-    | singleExpression ('<' | '>' | '<=' | '>=') singleExpression          # RelationalExpression
-    | singleExpression Instanceof singleExpression                         # InstanceofExpression
-    | singleExpression In singleExpression                                 # InExpression
-    | singleExpression ('==' | '!=' | '===' | '!==') singleExpression      # EqualityExpression
-    | singleExpression '&' singleExpression                                # BitAndExpression
-    | singleExpression '^' singleExpression                                # BitXOrExpression
-    | singleExpression '|' singleExpression                                # BitOrExpression
-    | singleExpression '&&' singleExpression                               # LogicalAndExpression
-    | singleExpression '||' singleExpression                               # LogicalOrExpression
-    | singleExpression '?' singleExpression ':' singleExpression           # TernaryExpression
-    | <assoc = right> singleExpression '=' singleExpression                # AssignmentExpression
-    | <assoc = right> singleExpression assignmentOperator singleExpression # AssignmentOperatorExpression
+    | <assoc = right> singleExpression {self.notArrowFunctionBlock()}? '**' singleExpression # PowerExpression
+    | singleExpression {self.notArrowFunctionBlock()}? ('*' | '/' | '%') singleExpression # MultiplicativeExpression
+    | singleExpression {self.notArrowFunctionBlock()}? ('+' | '-') singleExpression # AdditiveExpression  // 24
+    | <assoc = right> singleExpression {self.notArrowFunctionBlock()}? '??' singleExpression # CoalesceExpression
+    | singleExpression {self.notArrowFunctionBlock()}? ('<<' | '>>' | '>>>') singleExpression # BitShiftExpression
+    | singleExpression {self.notArrowFunctionBlock()}? ('<' | '>' | '<=' | '>=') singleExpression # RelationalExpression
+    | singleExpression {self.notArrowFunctionBlock()}? Instanceof singleExpression # InstanceofExpression
+    | singleExpression {self.notArrowFunctionBlock()}? In singleExpression # InExpression
+    | singleExpression {self.notArrowFunctionBlock()}? ('==' | '!=' | '===' | '!==') singleExpression # EqualityExpression
+    | singleExpression {self.notArrowFunctionBlock()}? '&' singleExpression # BitAndExpression
+    | singleExpression {self.notArrowFunctionBlock()}? '^' singleExpression # BitXOrExpression
+    | singleExpression {self.notArrowFunctionBlock()}? '|' singleExpression # BitOrExpression
+    | singleExpression {self.notArrowFunctionBlock()}? '&&' singleExpression # LogicalAndExpression
+    | singleExpression {self.notArrowFunctionBlock()}? '||' singleExpression # LogicalOrExpression
+    | singleExpression {self.notArrowFunctionBlock()}? '?' singleExpression ':' singleExpression # TernaryExpression
+    | <assoc = right> singleExpression {self.notArrowFunctionBlock()}? '=' singleExpression # AssignmentExpression
+    | <assoc = right> singleExpression {self.notArrowFunctionBlock()}? assignmentOperator singleExpression # AssignmentOperatorExpression
     | Import '(' singleExpression ')'                                      # ImportExpression
-    | singleExpression templateStringLiteral                               # TemplateStringExpression // ECMAScript 6
+    | singleExpression {self.notArrowFunctionBlock()}? templateStringLiteral # TemplateStringExpression // ECMAScript 6
 //    | yieldStatement                                                       # YieldExpression          // ECMAScript 6
     | (Yield | YieldStar) ({self.notLineTerminator()}? expressionSequence)? # YieldExpression
     | This                                                                 # ThisExpression
