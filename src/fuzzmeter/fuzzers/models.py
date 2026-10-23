@@ -15,8 +15,9 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class OutputPaths:
-    corpus_root: Path
-    crashes_root: Path
-    hangs_root: Path | None = None
-    # Names of files in crashes_root that are not crashes, e.g., the timeouts that a fuzzer keeps there.
+    # A fuzzer that runs as several instances keeps one root of each kind per instance.
+    corpus_roots: tuple[Path, ...]
+    crashes_roots: tuple[Path, ...]
+    hangs_roots: tuple[Path, ...] = ()
+    # Names of files in crashes_roots that are not crashes, e.g., the timeouts that a fuzzer keeps there.
     non_crash_prefixes: tuple[str, ...] = ()

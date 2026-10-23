@@ -245,8 +245,8 @@ def _trial_instance(root: Path) -> TrialInstance:
         rep_idx=0,
         trial_key='fuzzer__bench-target__rep0',
         output_paths=OutputPaths(
-            corpus_root=Path('queue'),
-            crashes_root=Path('crashes'),
+            corpus_roots=(Path('queue'),),
+            crashes_roots=(Path('crashes'),),
         ),
         trial_timeout=60,
         snapshot_preprocess=None,

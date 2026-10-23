@@ -35,8 +35,8 @@ def _active_trial(root: Path, *, db_id: int = 1) -> TrialInstance:
         rep_idx=0,
         trial_key='trial',
         output_paths=OutputPaths(
-            corpus_root=Path('default/queue'),
-            crashes_root=Path('default/crashes'),
+            corpus_roots=(Path('default/queue'),),
+            crashes_roots=(Path('default/crashes'),),
         ),
         trial_timeout=300,
         snapshot_preprocess=None,

@@ -10,8 +10,11 @@
 from __future__ import annotations
 
 import concurrent.futures as cf
+import dataclasses
+import hashlib
 import json
 import logging
+import os
 import time
 
 from collections.abc import Sequence
@@ -143,15 +146,39 @@ def _collect_trial_input_files(
     input_files: dict[str, list[repro_ingest.DetectedFile]] = {}
     local_end_time = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(end_ts))
 
-    for kind, src_root in (
-        ('corpus', trial.layout.corpus_dir),
-        ('crashes', trial.layout.crashes_dir),
+    for kind, src_roots in (
+        ('corpus', trial.layout.corpus_dirs),
+        ('crashes', trial.layout.crashes_dirs),
     ):
-        input_files[kind] = (
-            _detect_replay_files(kind=kind, trial=trial, src_root=src_root, start_ts=start_ts, end_ts=end_ts)
-            if replay_mode
-            else repro_ingest.detect_new_files(kind=kind, src_root=src_root, start_ts=start_ts, end_ts=end_ts)
-        )
+        # The roots of a fuzzer that runs as several instances are collected as one, their files
+        # named after their path below the common parent of the roots so that they do not collide.
+        common_root = Path(os.path.commonpath(src_roots))
+        input_files[kind] = [
+            dataclasses.replace(file, rel_path=(src_root.relative_to(common_root) / file.rel_path).as_posix())
+            for src_root in src_roots
+            for file in (
+                _detect_replay_files(kind=kind, trial=trial, src_root=src_root, start_ts=start_ts, end_ts=end_ts)
+                if replay_mode
+                else repro_ingest.detect_new_files(kind=kind, src_root=src_root, start_ts=start_ts, end_ts=end_ts)
+            )
+        ]
+        if len(src_roots) > 1:
+            # Every instance starts from the seeds and takes over what the others found when they
+            # sync; a single instance would have kept each of those inputs once, the first time.
+            digests_path = trial.layout.trial_dir / f'{kind}_digests.txt'
+            seen = set(digests_path.read_text(encoding='utf-8').split()) if digests_path.is_file() else set()
+            unique_files = []
+            for file in sorted(input_files[kind], key=lambda file: file.mtime_ns):
+                try:
+                    digest = hashlib.sha256(file.abs_src.read_bytes()).hexdigest()
+                except OSError:
+                    continue
+                if digest not in seen:
+                    seen.add(digest)
+                    unique_files.append((file, digest))
+            with digests_path.open('a', encoding='utf-8') as digests:
+                digests.writelines(f'{digest}\n' for _, digest in unique_files)
+            input_files[kind] = [file for file, _ in unique_files]
         if kind == 'crashes':
             input_files[kind] = [
                 file for file in input_files[kind]
@@ -316,7 +343,7 @@ def _detect_replay_files(
     end_ns = end_ts * 1_000_000_000
     detected = [
         repro_ingest.DetectedFile(rel_path=rel_path, abs_src=src, mtime_ns=mtime_ns)
-        for mtime_ns, rel_path in _replay_timeline_entries(trial=trial, kind=kind)
+        for mtime_ns, rel_path in _replay_timeline_entries(trial=trial, src_root=src_root)
         for src in [src_root / rel_path]
         if start_ns < mtime_ns <= end_ns and src.is_file()
     ]
@@ -330,12 +357,11 @@ def _detect_replay_files(
     return detected
 
 
-def _replay_timeline_entries(*, trial: TrialInstance, kind: str) -> list[tuple[int, str]]:
+def _replay_timeline_entries(*, trial: TrialInstance, src_root: Path) -> list[tuple[int, str]]:
     timeline_path = trial.layout.trial_dir / 'replay_timeline.json'
     raw = json.loads(timeline_path.read_text(encoding='utf-8'))
     raw_times = raw.get('file_times_ns') or {}
-    root = trial.layout.corpus_dir if kind == 'corpus' else trial.layout.crashes_dir
-    prefix_path = root.relative_to(trial.layout.fuzz_dir).as_posix()
+    prefix_path = src_root.relative_to(trial.layout.fuzz_dir).as_posix()
     prefix = f'{prefix_path}/'
     entries = [
         (int(logical_ns), rel_text[len(prefix):])

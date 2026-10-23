@@ -70,7 +70,7 @@ def fuzz(input_corpus, output_corpus, target_binary, input_mode: str):
     utils.report_exit(command, result.returncode)
     result.check_returncode()
 
-def get_output_paths(live_out: Path) -> Dict[str, Any]:
+def get_output_paths(live_out: Path, runtime_config: dict[str, Any]) -> Dict[str, Any]:
     p = Path(live_out)
     return {
         'corpus_root': p / 'corpus',

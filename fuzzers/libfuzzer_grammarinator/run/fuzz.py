@@ -19,9 +19,9 @@ def fuzz(input_corpus: str, output_corpus: str, target_binary: str, input_mode: 
     libfuzzer_fuzzer.run_fuzzer(input_corpus, output_corpus, target_binary)
 
 
-def get_output_paths(live_out: Path) -> dict[str, object]:
+def get_output_paths(live_out: Path, runtime_config: dict[str, object]) -> dict[str, object]:
     '''Return live corpus, crash, and hang directories for the runner.'''
-    return libfuzzer_fuzzer.get_output_paths(live_out)
+    return libfuzzer_fuzzer.get_output_paths(live_out, runtime_config)
 
 
 def get_stats(trial_root: Path) -> dict[str, object]:

@@ -41,9 +41,9 @@ def _trial_config(root: Path, *, replay_dir: Path) -> TrialConfig:
         rep_idx=0,
         trial_key='aflplusplus_replay__jerryscript-jerry__rep0',
         output_paths=OutputPaths(
-            corpus_root=Path('default/queue'),
-            crashes_root=Path('default/crashes'),
-            hangs_root=Path('default/hangs'),
+            corpus_roots=(Path('default/queue'),),
+            crashes_roots=(Path('default/crashes'),),
+            hangs_roots=(Path('default/hangs'),),
         ),
         trial_timeout=7_200,
         snapshot_preprocess=None,
@@ -90,7 +90,7 @@ class ReplayTrialRunnerTest(unittest.TestCase):
             self.assertEqual(prepared.layout.fuzz_dir.resolve(), replay_dir.resolve())
             self.assertEqual(prepared.start_ts, replay_start_ns // 1_000_000_000)
             self.assertEqual(prepared.end_ts, prepared.start_ts + 7_200)
-            self.assertTrue((prepared.layout.corpus_dir / 'id:000001').is_file())
+            self.assertTrue((prepared.layout.corpus_dirs[0] / 'id:000001').is_file())
 
     def test_trial_is_replayed_for_its_configured_time_at_least(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

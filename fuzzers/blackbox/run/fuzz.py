@@ -304,7 +304,7 @@ def fuzz_blackbox(
     fuzzer.run()
 
 
-def get_output_paths(live_out: Path) -> dict[str, Any]:
+def get_output_paths(live_out: Path, runtime_config: dict[str, Any]) -> dict[str, Any]:
     '''Return blackbox output directories for live trial collection.'''
     root = Path(live_out)
     return {

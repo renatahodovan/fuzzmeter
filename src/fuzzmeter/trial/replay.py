@@ -43,14 +43,13 @@ def prepare_replay_trial(
         shutil.copyfile(recorded_log, layout.fuzzer_log)
 
     replay_start_ns = cfg.replay_dir.stat().st_mtime_ns
-    corpus_root = cfg.replay_dir / cfg.output_paths.corpus_root
-    if not corpus_root.is_dir():
-        raise RuntimeError(
-            f'Replay trial path must contain the corpus root {cfg.output_paths.corpus_root}: {cfg.replay_dir}'
-        )
+    for corpus_root in cfg.output_paths.corpus_roots:
+        if not (cfg.replay_dir / corpus_root).is_dir():
+            raise RuntimeError(f'Replay trial path must contain the corpus root {corpus_root}: {cfg.replay_dir}')
 
     file_times_ns: dict[str, int] = {}
-    for root in (corpus_root, cfg.replay_dir / cfg.output_paths.crashes_root):
+    for output_root in (*cfg.output_paths.corpus_roots, *cfg.output_paths.crashes_roots):
+        root = cfg.replay_dir / output_root
         if not root.is_dir():
             continue
         for path in root.rglob('*'):

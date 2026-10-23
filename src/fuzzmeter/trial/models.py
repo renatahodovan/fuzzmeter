@@ -51,29 +51,23 @@ class TrialLayout:
 
     trial_dir: Path
     fuzz_dir: Path
-    corpus_dir: Path
-    crashes_dir: Path
+    corpus_dirs: tuple[Path, ...]
+    crashes_dirs: tuple[Path, ...]
+    hangs_dirs: tuple[Path, ...]
     snapshots_dir: Path
     logs_dir: Path
     fuzzer_log: Path
-    hangs_dir: Path | None = None
 
     @classmethod
     def from_config(cls, *, trial_dir: Path, cfg: TrialConfig) -> TrialLayout:
         '''Resolve the host-side filesystem layout for one trial config.'''
         fuzz_dir = trial_dir / FUZZ_DIR
-        corpus_dir = fuzz_dir / cfg.output_paths.corpus_root
-        crashes_dir = fuzz_dir / cfg.output_paths.crashes_root
-        hangs_dir = None
-        if cfg.output_paths.hangs_root is not None:
-            hangs_dir = fuzz_dir / cfg.output_paths.hangs_root
-
         return cls(
             trial_dir=trial_dir,
             fuzz_dir=fuzz_dir,
-            corpus_dir=corpus_dir,
-            crashes_dir=crashes_dir,
-            hangs_dir=hangs_dir,
+            corpus_dirs=tuple(fuzz_dir / root for root in cfg.output_paths.corpus_roots),
+            crashes_dirs=tuple(fuzz_dir / root for root in cfg.output_paths.crashes_roots),
+            hangs_dirs=tuple(fuzz_dir / root for root in cfg.output_paths.hangs_roots),
             snapshots_dir=trial_dir / SNAPSHOTS_DIR,
             logs_dir=trial_dir / LOGS_DIR,
             fuzzer_log=trial_dir / FUZZER_LOG,

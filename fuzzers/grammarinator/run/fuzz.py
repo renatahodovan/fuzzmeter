@@ -40,9 +40,9 @@ def fuzz(input_corpus: str, output_corpus: str, target_binary: str, input_mode: 
     )
 
 
-def get_output_paths(live_out: Path) -> dict[str, Any]:
+def get_output_paths(live_out: Path, runtime_config: dict[str, Any]) -> dict[str, Any]:
     '''Return blackbox output directories for live trial collection.'''
-    return blackbox_fuzzer.get_output_paths(live_out)
+    return blackbox_fuzzer.get_output_paths(live_out, runtime_config)
 
 
 def get_stats(trial_root: Path) -> dict[str, Any]:

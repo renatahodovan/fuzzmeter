@@ -27,11 +27,9 @@ LOG = logging.getLogger(__name__)
 def prepare_live_workspace(*, run_dir: Path, cfg: TrialConfig) -> tuple[TrialLayout, Path]:
     '''Prepare live trial directories and resolve the seed corpus root.'''
     layout = TrialLayout.from_config(trial_dir=run_dir / 'trials' / cfg.trial_key, cfg=cfg)
-    for path in (layout.trial_dir, layout.snapshots_dir, layout.logs_dir,
-                 layout.fuzz_dir, layout.corpus_dir, layout.crashes_dir):
+    for path in (layout.trial_dir, layout.snapshots_dir, layout.logs_dir, layout.fuzz_dir,
+                 *layout.corpus_dirs, *layout.crashes_dirs, *layout.hangs_dirs):
         path.mkdir(parents=True, exist_ok=True)
-    if layout.hangs_dir is not None:
-        layout.hangs_dir.mkdir(parents=True, exist_ok=True)
 
     layout.fuzzer_log.write_text('', encoding='utf-8')
     seed_root = _resolve_seed_root(run_dir=run_dir, cfg=cfg)

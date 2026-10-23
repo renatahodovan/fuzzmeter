@@ -79,7 +79,7 @@ def fuzz(input_corpus,
                             additional_flags=flags)
 
 
-def get_output_paths(live_out: Path) -> Dict[str, Any]:
+def get_output_paths(live_out: Path, runtime_config: dict[str, Any]) -> Dict[str, Any]:
     p = Path(live_out)
     # AFL++ writes into out_dir/default/{queue,crashes,hangs}
     return {

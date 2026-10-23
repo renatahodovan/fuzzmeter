@@ -111,8 +111,8 @@ def _trial_config(root: Path) -> TrialConfig:
         rep_idx=0,
         trial_key='aflplusplus__sqlite3-sqlite__rep0',
         output_paths=OutputPaths(
-            corpus_root=Path('default/queue'),
-            crashes_root=Path('default/crashes'),
+            corpus_roots=(Path('default/queue'),),
+            crashes_roots=(Path('default/crashes'),),
         ),
         trial_timeout=3600,
         snapshot_preprocess=None,

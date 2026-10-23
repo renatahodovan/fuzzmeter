@@ -171,7 +171,7 @@ def _has_timeout_flag(flags: list[str]) -> bool:
     return any(flag == '-timeout' or flag.startswith('-timeout=') for flag in flags)
 
 
-def get_output_paths(live_out: Path) -> Dict[str, Any]:
+def get_output_paths(live_out: Path, runtime_config: dict[str, Any]) -> Dict[str, Any]:
     """Tell the runner where to find corpus/crashes/hangs inside live_out."""
     p = Path(live_out)
     return {

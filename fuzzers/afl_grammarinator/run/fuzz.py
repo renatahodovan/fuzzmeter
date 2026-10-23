@@ -30,9 +30,9 @@ def fuzz(input_corpus: str, output_corpus: str, target_binary: str, input_mode: 
     aflplusplus_fuzzer.fuzz(input_corpus, output_corpus, target_binary, input_mode)
 
 
-def get_output_paths(live_out: Path) -> Dict[str, Any]:
+def get_output_paths(live_out: Path, runtime_config: dict[str, Any]) -> Dict[str, Any]:
     '''Return AFL++ output directories for live trial collection.'''
-    return aflplusplus_fuzzer.get_output_paths(live_out)
+    return aflplusplus_fuzzer.get_output_paths(live_out, runtime_config)
 
 
 def get_stats(trial_root: Path) -> Dict[str, Any]:

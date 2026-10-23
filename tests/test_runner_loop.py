@@ -57,8 +57,8 @@ def _trial_config(root: Path, *, rep_idx: int = 0, replay_dir: Path | None = Non
         rep_idx=rep_idx,
         trial_key=f'trial-{rep_idx}',
         output_paths=OutputPaths(
-            corpus_root=Path('default/queue'),
-            crashes_root=Path('default/crashes'),
+            corpus_roots=(Path('default/queue'),),
+            crashes_roots=(Path('default/crashes'),),
         ),
         trial_timeout=300,
         snapshot_preprocess=None,
@@ -136,8 +136,8 @@ def _create_trial_instance(
         rep_idx=rep_idx,
         end_ts=end_ts,
     )
-    trial.layout.corpus_dir.mkdir(parents=True, exist_ok=True)
-    trial.layout.crashes_dir.mkdir(parents=True, exist_ok=True)
+    trial.layout.corpus_dirs[0].mkdir(parents=True, exist_ok=True)
+    trial.layout.crashes_dirs[0].mkdir(parents=True, exist_ok=True)
     trial.layout.snapshots_dir.mkdir(parents=True, exist_ok=True)
     return trial
 
@@ -547,8 +547,8 @@ class RunnerLoopTest(unittest.TestCase):
             root = Path(tmp_dir)
             db_path = root / 'state.db'
             trial = _create_trial_instance(root=root, db_path=db_path, start_ts=100)
-            _write_output(trial.layout.corpus_dir / 'id:000001', 'corpus', mtime_s=110)
-            _write_output(trial.layout.crashes_dir / 'id:000002', 'crash', mtime_s=120)
+            _write_output(trial.layout.corpus_dirs[0] / 'id:000001', 'corpus', mtime_s=110)
+            _write_output(trial.layout.crashes_dirs[0] / 'id:000002', 'crash', mtime_s=120)
 
             scheduler = SnapshotScheduler(
                 db_path=db_path,
@@ -573,7 +573,7 @@ class RunnerLoopTest(unittest.TestCase):
                 crash_files=[
                     DetectedFile(
                         rel_path='id:000002',
-                        abs_src=trial.layout.crashes_dir / 'id:000002',
+                        abs_src=trial.layout.crashes_dirs[0] / 'id:000002',
                         mtime_ns=120_000_000_000,
                     )
                 ],
@@ -796,8 +796,8 @@ class RunnerLoopTest(unittest.TestCase):
             root = Path(tmp_dir)
             db_path = root / 'state.db'
             trial = _create_trial_instance(root=root, db_path=db_path, start_ts=100, end_ts=220)
-            _write_output(trial.layout.corpus_dir / 'id:000001', 'first', mtime_s=110)
-            _write_output(trial.layout.corpus_dir / 'id:000002', 'last', mtime_s=210)
+            _write_output(trial.layout.corpus_dirs[0] / 'id:000001', 'first', mtime_s=110)
+            _write_output(trial.layout.corpus_dirs[0] / 'id:000002', 'last', mtime_s=210)
             (trial.layout.trial_dir / 'replay_timeline.json').write_text(
                 (
                     '{"start_ts":100,"end_ts":220,'

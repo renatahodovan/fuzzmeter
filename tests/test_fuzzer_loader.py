@@ -39,10 +39,40 @@ class FuzzerLoaderTest(unittest.TestCase):
     def test_libfuzzer_artifacts_of_timeouts_and_ooms_are_not_crashes(self) -> None:
         fuzzers_root = Path(__file__).resolve().parents[1] / 'fuzzers'
 
-        output_paths = FuzzerLoader({'libfuzzer': fuzzers_root / 'libfuzzer'}).load('libfuzzer').output_paths_relative()
+        output_paths = FuzzerLoader({'libfuzzer': fuzzers_root / 'libfuzzer'}).load('libfuzzer').output_paths_relative({})
 
-        self.assertEqual(Path('crashes'), output_paths.crashes_root)
+        self.assertEqual((Path('crashes'),), output_paths.crashes_roots)
         self.assertEqual(('timeout-', 'oom-', 'slow-unit-'), output_paths.non_crash_prefixes)
+
+    def test_instances_of_a_fuzzer_are_measured_as_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fuzzer_dir = Path(tmp) / 'parallel'
+            run_dir = fuzzer_dir / 'run'
+            run_dir.mkdir(parents=True)
+            (run_dir / 'fuzz.py').write_text(
+                'def get_output_paths(live_out, runtime_config):\n'
+                '    names = ["i%d" % index for index in range(runtime_config["instances"])]\n'
+                '    return {\n'
+                '        "corpus_root": [live_out / name / "queue" for name in names],\n'
+                '        "crashes_root": [live_out / name / "crashes" for name in names],\n'
+                '    }\n'
+                '\n'
+                'def get_stats(trial_root):\n'
+                '    return [\n'
+                '        {"execs_done": 100, "execs_per_sec": 10.5, "banner": "i0"},\n'
+                '        {"execs_done": 200, "execs_per_sec": 20.0, "banner": "i1"},\n'
+                '    ]\n',
+                encoding='utf-8',
+            )
+
+            fuzzer = FuzzerLoader({'parallel': fuzzer_dir}).load('parallel')
+            output_paths = fuzzer.output_paths_relative({'instances': 2})
+            stats = fuzzer.stats(Path('/trial'))
+
+        self.assertEqual((Path('i0/queue'), Path('i1/queue')), output_paths.corpus_roots)
+        self.assertEqual((Path('i0/crashes'), Path('i1/crashes')), output_paths.crashes_roots)
+        self.assertEqual((), output_paths.hangs_roots)
+        self.assertEqual({'execs_done': 300, 'execs_per_sec': 30.5}, stats)
 
     def test_afl_grammarinator_stats_are_read_as_they_were_at_the_snapshot(self) -> None:
         # A snapshot may be collected long after its tick; fuzzer_stats is the state of the end.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import tempfile
 import threading
 import time
@@ -49,15 +50,15 @@ def _active_trial(
         rep_idx=rep_idx,
         trial_key=f'aflplusplus__bench-target__rep{rep_idx}',
         output_paths=OutputPaths(
-            corpus_root=Path('default/queue'),
-            crashes_root=Path('default/crashes'),
+            corpus_roots=(Path('default/queue'),),
+            crashes_roots=(Path('default/crashes'),),
         ),
         trial_timeout=300,
         snapshot_preprocess=None,
     )
     layout = TrialLayout.from_config(trial_dir=trial_root, cfg=config)
-    layout.corpus_dir.mkdir(parents=True, exist_ok=True)
-    layout.crashes_dir.mkdir(parents=True, exist_ok=True)
+    layout.corpus_dirs[0].mkdir(parents=True, exist_ok=True)
+    layout.crashes_dirs[0].mkdir(parents=True, exist_ok=True)
     layout.snapshots_dir.mkdir(parents=True, exist_ok=True)
     return TrialInstance(
         db_id=db_id,
@@ -449,6 +450,81 @@ class SnapshotCollectorTest(unittest.TestCase):
             self.assertEqual(('crash-1',), tuple(file.rel_path for file in crash_set.input_files))
             self.assertEqual(1, snapshot['crashes'])
 
+    def test_collect_trial_snapshot_merges_the_roots_of_fuzzer_instances(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            db = DB.open(db_path)
+            ensure_schema(db)
+            db.exec('INSERT INTO runs(run_id, created_ts, config_src) VALUES(?,?,?)', ('run-1', 1, 'config'))
+            db.exec(
+                '''
+                INSERT INTO trials(trial_id, run_id, fuzzer, benchmark, fuzz_target, rep, status, started_ts)
+                VALUES(?,?,?,?,?,?,?,?)
+                ''',
+                (1, 'run-1', 'aflplusplus', 'bench', 'target', 0, 'running', 0),
+            )
+            db.close()
+
+            trial = _active_trial(root, started_ts=0)
+            output_paths = OutputPaths(
+                corpus_roots=(Path('main/queue'), Path('w1/queue')),
+                crashes_roots=(Path('main/crashes'), Path('w1/crashes')),
+            )
+            config = dataclasses.replace(trial.config, output_paths=output_paths)
+            trial = dataclasses.replace(
+                trial,
+                config=config,
+                layout=TrialLayout.from_config(trial_dir=trial.layout.trial_dir, cfg=config),
+            )
+            work = trial.layout.fuzz_dir
+
+            def write(rel_path: str, content: str, mtime_s: int) -> None:
+                path = work / rel_path
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding='utf-8')
+                os.utime(path, (mtime_s, mtime_s))
+
+            # Both instances start from the same seed and find something of their own.
+            write('main/queue/id:000000,orig:seed', 'seed', 10)
+            write('w1/queue/id:000000,orig:seed', 'seed', 10)
+            write('main/queue/id:000001', 'a', 20)
+            write('w1/queue/id:000001', 'b', 30)
+            write('w1/crashes/id:000000', 'crash', 40)
+            # Until the next tick, w1 takes over what main found, and main finds something new.
+            write('w1/queue/id:000002,sync:main', 'a', 150)
+            write('main/queue/id:000002', 'c', 160)
+
+            def snapshot_files(tick_idx: int, kind: str) -> list[str]:
+                snapshot_root = trial.layout.snapshots_dir / f'snap_{tick_idx:06d}' / kind
+                return sorted(path.relative_to(snapshot_root).as_posix() for path in snapshot_root.rglob('*') if path.is_file())
+
+            with patch('fuzzmeter.snapshot.collector._read_stats', return_value={}), \
+                 patch('fuzzmeter.snapshot.collector._read_custom_metrics', return_value=None):
+                for tick_idx, end_ts in ((1, 100), (2, 200)):
+                    collect_snapshots(
+                        db_path=db_path,
+                        run_id='run-1',
+                        docker_runtime=None,
+                        due=[(trial, tick_idx, end_ts)],
+                        replay_mode=False,
+                        jobs=1,
+                    )
+
+            db = DB.open(db_path)
+            try:
+                snapshots = db.q('SELECT corpus_files, crashes FROM snapshots WHERE trial_id=? ORDER BY idx', (1,))
+            finally:
+                db.close()
+
+            self.assertEqual(
+                ['main/queue/id:000000,orig:seed', 'main/queue/id:000001', 'w1/queue/id:000001'],
+                snapshot_files(1, 'corpus'),
+            )
+            self.assertEqual(['w1/crashes/id:000000'], snapshot_files(1, 'crashes'))
+            self.assertEqual(['main/queue/id:000002'], snapshot_files(2, 'corpus'))
+            self.assertEqual([(3, 1), (4, 0)], [(row['corpus_files'], row['crashes']) for row in snapshots])
+
     def test_collect_trial_snapshot_uses_tick_time_for_replay_file_cutoff(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -477,21 +553,21 @@ class SnapshotCollectorTest(unittest.TestCase):
             first_tick = _detect_replay_files(
                 kind='corpus',
                 trial=trial,
-                src_root=trial.layout.corpus_dir,
+                src_root=trial.layout.corpus_dirs[0],
                 start_ts=100,
                 end_ts=110,
             )
             second_tick = _detect_replay_files(
                 kind='corpus',
                 trial=trial,
-                src_root=trial.layout.corpus_dir,
+                src_root=trial.layout.corpus_dirs[0],
                 start_ts=110,
                 end_ts=120,
             )
             crashes = _detect_replay_files(
                 kind='crashes',
                 trial=trial,
-                src_root=trial.layout.crashes_dir,
+                src_root=trial.layout.crashes_dirs[0],
                 start_ts=100,
                 end_ts=120,
             )

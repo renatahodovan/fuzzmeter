@@ -44,38 +44,43 @@ class FuzzerModule:
         self.fuzzer_dir = Path(fuzzer_dir)
         self._module = module
 
-    def output_paths(self, live_out: Path) -> OutputPaths:
+    def output_paths(self, live_out: Path, runtime_config: dict[str, Any]) -> OutputPaths:
         getter = getattr(self._module, 'get_output_paths', None)
         if not callable(getter):
             return self._default_output_paths(live_out)
-        return self._normalize_output_paths(live_out, getter(live_out))
+        return self._normalize_output_paths(live_out, getter(live_out, runtime_config))
 
-    def output_paths_relative(self) -> OutputPaths:
+    def output_paths_relative(self, runtime_config: dict[str, Any]) -> OutputPaths:
         live_out = Path('/__fuzzmeter_live_out__')
-        resolved = self.output_paths(live_out)
+        resolved = self.output_paths(live_out, runtime_config)
         return OutputPaths(
-            corpus_root=self._to_relative_under_root(live_out, resolved.corpus_root),
-            crashes_root=self._to_relative_under_root(live_out, resolved.crashes_root),
-            hangs_root=(
-                None
-                if resolved.hangs_root is None
-                else self._to_relative_under_root(live_out, resolved.hangs_root)
-            ),
+            corpus_roots=tuple(self._to_relative_under_root(live_out, path) for path in resolved.corpus_roots),
+            crashes_roots=tuple(self._to_relative_under_root(live_out, path) for path in resolved.crashes_roots),
+            hangs_roots=tuple(self._to_relative_under_root(live_out, path) for path in resolved.hangs_roots),
             non_crash_prefixes=resolved.non_crash_prefixes,
         )
 
     def stats(self, trial_root: Path, *, cutoff_elapsed_s: int | None = None) -> dict[str, Any]:
         getter_until = getattr(self._module, 'get_stats_until', None)
+        getter = getattr(self._module, 'get_stats', None)
         if callable(getter_until) and cutoff_elapsed_s is not None:
             with io.StringIO() as captured_stdout, redirect_stdout(captured_stdout):
                 out = getter_until(trial_root, cutoff_elapsed_s=cutoff_elapsed_s)
-            return out if isinstance(out, dict) else {}
-
-        getter = getattr(self._module, 'get_stats', None)
-        if not callable(getter):
+        elif callable(getter):
+            with io.StringIO() as captured_stdout, redirect_stdout(captured_stdout):
+                out = getter(trial_root)
+        else:
             return {}
-        with io.StringIO() as captured_stdout, redirect_stdout(captured_stdout):
-            out = getter(trial_root)
+
+        if isinstance(out, list):
+            # A fuzzer that runs as several instances reports one mapping per instance; their
+            # counters and rates add up to what a single instance doing all their work would report.
+            summed: dict[str, Any] = {}
+            for instance_stats in out:
+                for key, value in instance_stats.items():
+                    if isinstance(value, (int, float)) and not isinstance(value, bool):
+                        summed[key] = summed.get(key, 0) + value
+            return summed
         return out if isinstance(out, dict) else {}
 
     def custom_metrics(
@@ -108,35 +113,36 @@ class FuzzerModule:
     @staticmethod
     def _default_output_paths(live_out: Path) -> OutputPaths:
         return OutputPaths(
-            corpus_root=live_out / 'corpus',
-            crashes_root=live_out / 'crashes',
-            hangs_root=live_out / 'hangs',
+            corpus_roots=(live_out / 'corpus',),
+            crashes_roots=(live_out / 'crashes',),
+            hangs_roots=(live_out / 'hangs',),
         )
 
     @classmethod
     def _normalize_output_paths(cls, live_out: Path, out: Any) -> OutputPaths:
-        def resolve(value: str | Path | None) -> Path | None:
+        # Each root is one path, or a list of paths for a fuzzer that runs as several instances.
+        def resolve(value: str | Path | list[str | Path] | None) -> tuple[Path, ...]:
             if value is None:
-                return None
-            path = Path(value)
-            return path if path.is_absolute() else (live_out / path)
+                return ()
+            paths = map(Path, value if isinstance(value, list) else [value])
+            return tuple(path if path.is_absolute() else (live_out / path) for path in paths)
 
         if isinstance(out, OutputPaths):
             return out
 
         if isinstance(out, dict):
             return OutputPaths(
-                corpus_root=resolve(out.get('corpus_root')) or (live_out / 'corpus'),
-                crashes_root=resolve(out.get('crashes_root')) or (live_out / 'crashes'),
-                hangs_root=resolve(out.get('hangs_root')),
+                corpus_roots=resolve(out.get('corpus_root')) or (live_out / 'corpus',),
+                crashes_roots=resolve(out.get('crashes_root')) or (live_out / 'crashes',),
+                hangs_roots=resolve(out.get('hangs_root')),
                 non_crash_prefixes=tuple(out.get('non_crash_prefixes', ())),
             )
 
         if isinstance(out, (tuple, list)) and len(out) in (2, 3):
             return OutputPaths(
-                corpus_root=resolve(out[0]) or (live_out / 'corpus'),
-                crashes_root=resolve(out[1]) or (live_out / 'crashes'),
-                hangs_root=resolve(out[2]) if len(out) == 3 else None,
+                corpus_roots=resolve(out[0]) or (live_out / 'corpus',),
+                crashes_roots=resolve(out[1]) or (live_out / 'crashes',),
+                hangs_roots=resolve(out[2]) if len(out) == 3 else (),
             )
 
         return cls._default_output_paths(live_out)

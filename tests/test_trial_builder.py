@@ -21,8 +21,8 @@ from fuzzmeter.trial.builder import plan_trials
 
 
 class _FuzzerModuleStub:
-    def output_paths_relative(self) -> OutputPaths:
-        return OutputPaths(corpus_root=Path('queue'), crashes_root=Path('crashes'))
+    def output_paths_relative(self, _runtime_config: dict[str, object]) -> OutputPaths:
+        return OutputPaths(corpus_roots=(Path('queue'),), crashes_roots=(Path('crashes'),))
 
     def snapshot_preprocess_script(self) -> None:
         return None

@@ -31,7 +31,7 @@ def plan_trials(
 
     for campaign_case in campaign_config.cases:
         fuzzer_module = fuzzer_loader.load(campaign_case.fuzzer.name)
-        output_paths = fuzzer_module.output_paths_relative()
+        output_paths = fuzzer_module.output_paths_relative(campaign_case.run_config)
         replay_trials = campaign_case.replay_trials
         rep_specs = tuple(enumerate(replay_trials)) if replay_trials else tuple((rep, None) for rep in range(rep_count))
         snapshot_preprocess = fuzzer_module.snapshot_preprocess_script()
