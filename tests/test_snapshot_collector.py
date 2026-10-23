@@ -760,8 +760,7 @@ class SnapshotCollectorTest(unittest.TestCase):
 
             stats = aflplusplus_fuzzer.get_stats_until(trial_root, cutoff_elapsed_s=60)
 
-            self.assertEqual(1000, stats['execs_done'])
-            self.assertEqual(100.5, stats['execs_per_sec'])
+            self.assertEqual([{'execs_done': 1000, 'execs_per_sec': 100.5}], stats)
 
     def test_aflplusplus_stats_use_first_plot_sample_for_early_cutoff(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -781,8 +780,7 @@ class SnapshotCollectorTest(unittest.TestCase):
 
             stats = aflplusplus_fuzzer.get_stats_until(trial_root, cutoff_elapsed_s=60)
 
-            self.assertEqual(1000, stats['execs_done'])
-            self.assertEqual(100.5, stats['execs_per_sec'])
+            self.assertEqual([{'execs_done': 1000, 'execs_per_sec': 100.5}], stats)
 
 
 if __name__ == '__main__':

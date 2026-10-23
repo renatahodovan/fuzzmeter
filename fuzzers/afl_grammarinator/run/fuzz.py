@@ -35,12 +35,12 @@ def get_output_paths(live_out: Path, runtime_config: dict[str, Any]) -> Dict[str
     return aflplusplus_fuzzer.get_output_paths(live_out, runtime_config)
 
 
-def get_stats(trial_root: Path) -> Dict[str, Any]:
+def get_stats(trial_root: Path) -> list[Dict[str, Any]]:
     '''Return AFL++ statistics extracted from the trial workspace.'''
     return aflplusplus_fuzzer.get_stats(trial_root)
 
 
-def get_stats_until(trial_root: Path, *, cutoff_elapsed_s: int | None = None) -> Dict[str, Any]:
+def get_stats_until(trial_root: Path, *, cutoff_elapsed_s: int | None = None) -> list[Dict[str, Any]]:
     '''Return AFL++ statistics as they were at a logical elapsed time of the trial.'''
     return aflplusplus_fuzzer.get_stats_until(trial_root, cutoff_elapsed_s=cutoff_elapsed_s)
 

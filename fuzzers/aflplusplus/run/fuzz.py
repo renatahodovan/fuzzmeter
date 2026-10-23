@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import concurrent.futures as cf
 import os
 
 from pathlib import Path
@@ -72,25 +73,84 @@ def fuzz(input_corpus,
     #     if 'ADDITIONAL_ARGS' in os.environ:
     #         flags += os.environ['ADDITIONAL_ARGS'].split(' ')
 
-    afl_fuzzer.run_afl_fuzz(input_corpus,
+    instances = _instance_names(utils.get_fuzzer_config_value('runtime', 'workers', default=1))
+    if len(instances) == 1:
+        afl_fuzzer.run_afl_fuzz(input_corpus,
+                                output_corpus,
+                                target_binary,
+                                input_mode=input_mode,
+                                additional_flags=flags)
+        return
+
+    # The instances run with the very same flags, only one of them as the main that the others
+    # sync with. run_afl_fuzz leaves -z out beside -M and -S, which only the original AFL needs.
+    with cf.ThreadPoolExecutor(max_workers=len(instances)) as executor:
+        futures = [
+            executor.submit(afl_fuzzer.run_afl_fuzz,
+                            input_corpus,
                             output_corpus,
                             target_binary,
                             input_mode=input_mode,
-                            additional_flags=flags)
+                            additional_flags=[*flags, '-z', '-M' if index == 0 else '-S', name])
+            for index, name in enumerate(instances)
+        ]
+        for future in futures:
+            future.result()
 
 
 def get_output_paths(live_out: Path, runtime_config: dict[str, Any]) -> Dict[str, Any]:
     p = Path(live_out)
-    # AFL++ writes into out_dir/default/{queue,crashes,hangs}
+    # Every AFL++ instance writes into out_dir/<instance>/{queue,crashes,hangs}
+    instances = _instance_names(runtime_config.get('workers', 1))
     return {
-        'corpus_root': p / 'default' / 'queue',
-        'crashes_root': p / 'default' / 'crashes',
-        'hangs_root': p / 'default' / 'hangs',
+        'corpus_root': [p / name / 'queue' for name in instances],
+        'crashes_root': [p / name / 'crashes' for name in instances],
+        'hangs_root': [p / name / 'hangs' for name in instances],
     }
 
 
-def get_stats(trial_root: Path) -> Dict[str, Any]:
-    p = _stats_file(trial_root)
+def get_stats(trial_root: Path) -> list[Dict[str, Any]]:
+    return [_final_stats(instance_dir) for instance_dir in _instance_dirs(trial_root)]
+
+
+def get_stats_until(trial_root: Path, *, cutoff_elapsed_s: int | None = None) -> list[Dict[str, Any]]:
+    if cutoff_elapsed_s is None:
+        return get_stats(trial_root)
+    return [_stats_until(instance_dir, cutoff_elapsed_s) for instance_dir in _instance_dirs(trial_root)]
+
+
+def get_custom_metrics(
+    trial_root: Path,
+    *,
+    snapshot_dir: Path,
+    cutoff_elapsed_s: int | None = None,
+) -> dict[str, Any] | None:
+    '''Return AFL++ custom metrics collected for one snapshot.'''
+
+    return afl_fuzzer.get_custom_metrics(
+        trial_root,
+        snapshot_dir=snapshot_dir,
+        cutoff_elapsed_s=cutoff_elapsed_s,
+    )
+
+
+def _instance_names(workers: Any) -> list[str]:
+    '''Name the output directories of the AFL++ instances that fuzz together in a trial.'''
+    if not isinstance(workers, int) or isinstance(workers, bool) or workers < 1:
+        raise ValueError(f'runtime.workers of AFL++ must be a positive integer: {workers!r}')
+    if workers == 1:
+        # The name that AFL++ gives a single instance itself.
+        return ['default']
+    return ['main', *(f'secondary{index}' for index in range(1, workers))]
+
+
+def _instance_dirs(trial_root: Path) -> list[Path]:
+    work = Path(trial_root) / 'work'
+    return sorted({path.parent for name in ('fuzzer_stats', 'plot_data') for path in work.glob(f'*/{name}')})
+
+
+def _final_stats(instance_dir: Path) -> Dict[str, Any]:
+    p = instance_dir / 'fuzzer_stats'
     if not p.exists():
         print(f"[aflplusplus] {p} doesn't exist.")
         return {}
@@ -109,13 +169,10 @@ def get_stats(trial_root: Path) -> Dict[str, Any]:
     return {}
 
 
-def get_stats_until(trial_root: Path, *, cutoff_elapsed_s: int | None = None) -> Dict[str, Any]:
-    if cutoff_elapsed_s is None:
-        return get_stats(trial_root)
-
-    p = _plot_data_file(trial_root)
+def _stats_until(instance_dir: Path, cutoff_elapsed_s: int) -> Dict[str, Any]:
+    p = instance_dir / 'plot_data'
     if not p.exists():
-        return get_stats(trial_root)
+        return _final_stats(instance_dir)
 
     latest: dict[str, float] | None = None
     first_after: dict[str, float] | None = None
@@ -143,25 +200,3 @@ def get_stats_until(trial_root: Path, *, cutoff_elapsed_s: int | None = None) ->
         first_after = None
     return latest or first_after or {}
 
-
-def get_custom_metrics(
-    trial_root: Path,
-    *,
-    snapshot_dir: Path,
-    cutoff_elapsed_s: int | None = None,
-) -> dict[str, Any] | None:
-    '''Return AFL++ custom metrics collected for one snapshot.'''
-
-    return afl_fuzzer.get_custom_metrics(
-        trial_root,
-        snapshot_dir=snapshot_dir,
-        cutoff_elapsed_s=cutoff_elapsed_s,
-    )
-
-
-def _stats_file(trial_root: Path) -> Path:
-    return Path(trial_root) / 'work' / 'default' / 'fuzzer_stats'
-
-
-def _plot_data_file(trial_root: Path) -> Path:
-    return Path(trial_root) / 'work' / 'default' / 'plot_data'

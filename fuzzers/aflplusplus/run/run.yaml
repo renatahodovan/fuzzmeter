@@ -1,6 +1,9 @@
 source_dependencies:
   - afl
 runtime:
+  # Instances that fuzz together in a trial: one -M main and -S secondaries that sync with it,
+  # every AFL_SYNC_TIME minutes.
+  # workers: 1
   # args:
   #   - -z
   #   - -G 500000
