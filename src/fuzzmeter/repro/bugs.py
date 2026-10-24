@@ -30,6 +30,26 @@ LOG = logging.getLogger(__name__)
 _ISSUE_ASAN = re.compile(r'ERROR:\s*AddressSanitizer:\s*([^\s]+)', re.IGNORECASE)
 _ISSUE_UBSAN = re.compile(r'runtime error:\s*([^\n]+)', re.IGNORECASE)
 _ISSUE_MSAN = re.compile(r'WARNING:\s*MemorySanitizer:\s*([^\n]+)', re.IGNORECASE)
+# What the C and C++ runtimes and the checks of some targets print before they abort or trap; the
+# sanitizer or the signal only says ABRT, ILL or TRAP.
+# The first match wins, so pure virtual calls come before the terminate that libstdc++ prints after them.
+_ABORT_MESSAGES = (
+    # glibc assert() and libstdc++ assertions: "[prog: ]file:line: function: Assertion `expr' failed."
+    (re.compile(r"([^\s:]+:\d+): .*?(Assertion [`'].*' failed)\.$", re.MULTILINE), r'\2 at \1'),
+    (re.compile(r'pure virtual method called$|Pure virtual function called!$', re.MULTILINE), 'pure virtual method called'),
+    (re.compile(r'deleted virtual method called$|Deleted virtual function called!$', re.MULTILINE), 'deleted virtual method called'),
+    # The type of an uncaught exception, without its what() that often embeds input-dependent values.
+    (re.compile(r"terminate called after throwing an instance of '(.*)'$", re.MULTILINE), r'uncaught exception of type \1'),
+    (re.compile(r'libc\+\+abi: terminating (?:due to|with) uncaught exception of type (.*?)(?:: .*)?$', re.MULTILINE), r'uncaught exception of type \1'),
+    (re.compile(r'terminate called without an active exception$|libc\+\+abi: terminating$', re.MULTILINE), 'terminate called without an active exception'),
+    # JerryScript's JERRY_ASSERT: "ICE: Assertion 'expr' failed at file(function):line."
+    (re.compile(r"ICE: (Assertion '.*' failed) at ([^\s(]+)\([^)]*\):(\d+)\.$", re.MULTILINE), r'\1 at \2:\3'),
+    # LLVM's llvm_unreachable: "UNREACHABLE executed at file:line!"
+    (re.compile(r'(UNREACHABLE executed) at (\S+:\d+)!$', re.MULTILINE), r'\1 at \2'),
+    # V8's CHECK and DCHECK: "# Fatal error in file, line N" then "# Check failed: expr[ (a vs. b)]."; the
+    # compared values are dropped like what().
+    (re.compile(r'^# Fatal error in (\S+), line (\d+)\n# (.*?)(?: \(.* vs\. .*\))?\.?$', re.MULTILINE), r'\3 at \1:\2'),
+)
 _ANY_FUNC = re.compile(r'^\s*#\d+\s+0x[0-9a-fA-F]+\s+in\s+([^\s(]+).*?/src/')
 _MAX_COMPONENT = 120
 # Workers run on Linux; the host's signal numbers can differ (e.g. macOS SIGBUS).
@@ -155,6 +175,12 @@ def _classify_crash_output(
 
     if returncode is None or (issue is None and -returncode not in _CRASH_SIGNALS):
         return None
+    if issue in ('ABRT', 'ILL', 'TRAP') or (issue is None and returncode in (-4, -5, -6)):  # SIGILL, SIGTRAP, SIGABRT
+        for regex, template in _ABORT_MESSAGES:
+            match = regex.search(output)
+            if match:
+                issue = match.expand(template)
+                break
     issue = issue or 'crash'
 
     frames: list[str] = []

@@ -66,6 +66,42 @@ class ReproBugPersistenceTest(unittest.TestCase):
                 (snapshot_dir / '.artifacts' / 'crash-repro' / 'input' / 'output.log').read_text(encoding='utf-8'),
             )
 
+    def test_runtime_messages_name_the_abort_they_caused(self) -> None:
+        abrt = '==1==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n'
+        cases = [
+            (1, "fuzzer: /src/lib/parse.c:42: int parse(const char *): Assertion `n < 8' failed.\n" + abrt,
+             "Assertion `n < 8' failed at /src/lib/parse.c:42|"),
+            (-signal.SIGABRT,
+             '/usr/include/c++/13/bits/stl_vector.h:1125: std::vector<int>::reference std::vector<int>::operator[]'
+             "(size_type) [with _Tp = int]: Assertion '__n < this->size()' failed.\n",
+             "Assertion '__n < this->size()' failed at /usr/include/c++/13/bits/stl_vector.h:1125|"),
+            (1, "terminate called after throwing an instance of 'std::out_of_range'\n"
+                '  what():  vector::_M_range_check: __n (which is 5) >= this->size() (which is 3)\n' + abrt,
+             'uncaught exception of type std::out_of_range|'),
+            (1, 'libc++abi: terminating due to uncaught exception of type std::out_of_range: vector\n' + abrt,
+             'uncaught exception of type std::out_of_range|'),
+            (1, 'pure virtual method called\nterminate called without an active exception\n' + abrt,
+             'pure virtual method called|'),
+            (1, 'terminate called without an active exception\n' + abrt, 'terminate called without an active exception|'),
+            (1, abrt, 'ABRT|'),
+            # A message explains only the abort that follows it.
+            (1, "x.c:1: f: Assertion `0' failed.\n==1==ERROR: AddressSanitizer: heap-buffer-overflow\n",
+             'heap-buffer-overflow|'),
+            (-signal.SIGSEGV, "x.c:1: f: Assertion `0' failed.\n", 'crash|'),
+        ]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            snapshot_dir = root / 'snapshot'
+            crash = snapshot_dir / 'crashes' / 'input'
+            crash.parent.mkdir(parents=True)
+            crash.write_bytes(b'test')
+            batch = _batch(root, inputs=[crash], crash_inputs=True)
+            for returncode, stderr, expected_key in cases:
+                with self.subTest(stderr=stderr):
+                    _write_crashes(batch, [{'index': 0, 'returncode': returncode, 'stdout': '', 'stderr': stderr}])
+                    results = classify_batch_crashes(batch=batch, snapshot_dir=snapshot_dir)
+                    self.assertEqual([expected_key], [key for key, _, _ in results])
+
     def test_corpus_crashes_are_kept_with_the_crashes_of_the_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
