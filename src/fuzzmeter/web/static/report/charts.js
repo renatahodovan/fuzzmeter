@@ -28,6 +28,8 @@ import {
 import { cleanFloats, isFiniteNumber } from './stats.js';
 
 const FONT = '12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+// Names of the rows left of a plot; they must stay readable next to the dimmer axis ticks.
+const LABEL_FONT = '600 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
 const NUMERIC_KINDS = new Set(['int', 'float', 'pct', 'short', 'text-num']);
 const EXPORT_FORMATS = [['png', 'Png'], ['pdf', 'Pdf'], ['latex', 'Latex']];
 const EXPORT_BACKGROUND = '#ffffff';
@@ -37,9 +39,12 @@ const EXPORT_TEXT = '#17212f';
 const EXPORT_MUTED_TEXT = 'rgba(23,33,47,.68)';
 export const MIN_DISTRIBUTION_VIOLIN_VALUES = 20;
 const CHART_PAD = {
-  bar: [14, 16, 76, 56],
+  bar: [14, 16, 106, 56],
+  hbar: [14, 56, 32, 16],
+  heatmap: [14, 14, 32, 16],
   distribution: [14, 16, 32, 56],
   line: [14, 14, 32, 56],
+  scatter: [14, 14, 32, 56],
   stackedArea: [14, 14, 32, 56],
   stackedBar: [14, 16, 76, 56],
 };
@@ -54,12 +59,17 @@ function theme() {
     bg: cssColor('--canvas-bg', 'rgba(0,0,0,.12)'),
     empty: cssColor('--muted', 'rgba(255,255,255,.64)'),
     grid: cssColor('--chart-grid', 'rgba(255,255,255,.12)'),
+    strong: cssColor('--text', 'rgba(255,255,255,.92)'),
     text: cssColor('--chart-text', 'rgba(255,255,255,.72)'),
   };
 }
 
 function withAlpha(color, alpha) {
   const value = Number(alpha).toFixed(3);
+  if (/^#[0-9a-f]{6}$/i.test(String(color))) {
+    const rgb = [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16));
+    return `rgba(${rgb.join(',')}, ${value})`;
+  }
   if (String(color).startsWith('rgba(')) return String(color).replace(/rgba\(([^)]+),\s*[^,]+\)$/, `rgba($1, ${value})`);
   if (String(color).startsWith('rgb(')) return String(color).replace('rgb(', 'rgba(').replace(')', `, ${value})`);
   return color;
@@ -122,12 +132,20 @@ function formatExact(value, suffix = '') {
 
 function formatAxis(value, options = {}) {
   if (options.yClampPct || options.mode === 'pct') return `${Math.round(number(value))}%`;
+  if (options.decimals && Math.abs(number(value)) < 1000) return number(value).toFixed(options.decimals);
   return formatShortNumber(value);
+}
+
+/**
+ * Count the decimals that keep neighbouring ticks of an axis distinguishable.
+ */
+function tickDecimals(step) {
+  return step >= 1 || !(step > 0) ? 0 : Math.min(3, Math.ceil(-Math.log10(step)));
 }
 
 function formatX(value, options = {}) {
   if (options.xMode === 'time') return Math.abs(number(value)) >= 1e9 ? formatDateTime(value) : formatElapsed(value);
-  return String(Math.round(number(value)));
+  return options.xDecimals ? number(value).toFixed(options.xDecimals) : String(Math.round(number(value)));
 }
 
 function timeTickStep(span) {
@@ -137,6 +155,11 @@ function timeTickStep(span) {
 }
 
 function xTicks(min, max, options = {}) {
+  if (options.xScale === 'log') {
+    const candidates = [0, 1, 10, 60, 300, 600, 1800, 3600, 10800, 36000, 86400, 604800, 2592000];
+    const ticks = Array.from(new Set([min, ...candidates.filter((value) => value > min && value < max), max]));
+    return ticks.length <= 7 ? ticks : ticks.filter((_value, index) => index === 0 || index === ticks.length - 1 || index % 2 === 0);
+  }
   const span = max - min || 1;
   if (options.xMode !== 'time') return Array.from({ length: 6 }, (_entry, index) => min + span * (index / 5));
   const step = timeTickStep(span);
@@ -154,8 +177,11 @@ function normalizeSeries(series = []) {
       .filter((point) => isFiniteNumber(point.x) && isFiniteNumber(point.y))
       .map((point) => ({
         hi: isFiniteNumber(point.hi) ? Number(point.hi) : null,
+        label: point.label || null,
         lo: isFiniteNumber(point.lo) ? Number(point.lo) : null,
         x: Number(point.x),
+        xHi: isFiniteNumber(point.x_hi) ? Number(point.x_hi) : null,
+        xLo: isFiniteNumber(point.x_lo) ? Number(point.x_lo) : null,
         y: Number(point.y),
       })),
   })).filter((entry) => entry.points.length);
@@ -164,7 +190,9 @@ function normalizeSeries(series = []) {
 function normalizeRows(rows = []) {
   return rows.map((row, index) => ({
     color: colorFor(row, index),
+    hi: isFiniteNumber(row.hi) ? Number(row.hi) : null,
     label: labelFor(row, index),
+    lo: isFiniteNumber(row.lo) ? Number(row.lo) : null,
     value: Number(row.value),
   })).filter((row) => isFiniteNumber(row.value));
 }
@@ -227,7 +255,7 @@ export function shouldDrawDistributionViolin(values = []) {
 function normalizeSpec(spec = {}) {
   const kind = spec.kind || 'line';
   const options = spec.options || {};
-  if (kind === 'bar') return { ...spec, kind, options, rows: normalizeRows(spec.rows) };
+  if (kind === 'bar' || kind === 'hbar') return { ...spec, kind, options, rows: normalizeRows(spec.rows) };
   if (kind === 'stackedBar') return { ...spec, kind, options, groups: normalizeGroups(spec.groups) };
   if (kind === 'distribution') return { ...spec, kind, options, rows: normalizeDistributions(spec.rows) };
   return { ...spec, kind, options, series: normalizeSeries(spec.series) };
@@ -238,7 +266,7 @@ function seriesBounds(spec) {
     ...entry.points.flatMap((point) => cleanFloats([point.y, point.lo, point.hi])),
     ...cleanFloats([entry.baselineY]),
   ]);
-  const xs = spec.series.flatMap((entry) => entry.points.map((point) => point.x));
+  const xs = spec.series.flatMap((entry) => entry.points.flatMap((point) => cleanFloats([point.x, point.xLo, point.xHi])));
   return {
     xMax: Math.max(...xs),
     xMin: Math.min(...xs),
@@ -247,9 +275,41 @@ function seriesBounds(spec) {
   };
 }
 
+/**
+ * Pick the integer step between ticks of an axis that counts whole things, aiming at about five ticks.
+ */
+export function integerTickStep(max) {
+  const raw = Math.max(1, Math.ceil(max / 5));
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map((factor) => factor * magnitude).find((step) => step >= raw);
+}
+
+/**
+ * Pick readable tick values for a logarithmic axis: 1, 2, 5 times a power of ten within the range.
+ */
+export function logTicks(min, max) {
+  const ticks = [];
+  for (let power = 0; 10 ** power <= max * 10; power += 1) {
+    [1, 2, 5].forEach((factor) => {
+      const value = factor * 10 ** power;
+      if (value >= min && value <= max) ticks.push(value);
+    });
+  }
+  return ticks.length >= 2 ? ticks : [min, max];
+}
+
 function chartBounds(spec) {
+  if (spec.kind === 'hbar') {
+    const max = Math.max(...spec.rows.map((row) => Math.max(row.value, row.hi ?? 0)), 1);
+    const step = spec.options.integer ? integerTickStep(max) : null;
+    return { xMax: step ? step * Math.ceil(max / step) : max * 1.08, xMin: 0, xStep: step, yMax: spec.rows.length, yMin: 0 };
+  }
   if (spec.kind === 'bar') {
     const max = Math.max(...spec.rows.map((row) => row.value), 1);
+    if (spec.options.integer) {
+      const step = integerTickStep(max);
+      return { xMax: spec.rows.length, xMin: 0, yMax: step * Math.ceil(max / step), yMin: 0, yStep: step };
+    }
     return { xMax: spec.rows.length, xMin: 0, yMax: number(spec.options.yMax, max * 1.08), yMin: 0 };
   }
   if (spec.kind === 'stackedBar') {
@@ -274,6 +334,22 @@ function chartBounds(spec) {
     return { xMax: xs.at(-1), xMin: xs[0], xValues: xs, yMax: number(spec.options.yMax, Math.max(0, ...totals) * 1.08), yMin: 0 };
   }
   const bounds = seriesBounds(spec);
+  if (spec.kind === 'scatter' && spec.options.yLabels?.length) {
+    return { ...bounds, xMin: 0, xMax: Math.max(1, bounds.xMax * 1.05), yMin: -0.5, yMax: spec.options.yLabels.length - 0.5 };
+  }
+  if (spec.kind === 'scatter') {
+    if (spec.options.xMode === 'time') {
+      return { ...bounds, xMin: 0, xMax: Math.max(1, bounds.xMax * 1.05), yMin: 0, yMax: Math.max(1, bounds.yMax * 1.08) };
+    }
+    // Elsewhere the axes follow the data, so points that sit close together are not squeezed into a corner.
+    const padded = (min, max) => {
+      const pad = (max - min) * 0.08 || Math.abs(max) * 0.08 || 1;
+      return [Math.max(0, min - pad), max + pad];
+    };
+    const [xMin, xMax] = padded(bounds.xMin, bounds.xMax);
+    const [yMin, yMax] = padded(bounds.yMin, bounds.yMax);
+    return { ...bounds, xMax, xMin, yMax, yMin };
+  }
   const pad = (bounds.yMax - bounds.yMin) * 0.08;
   let yMin = Math.max(0, bounds.yMin - pad);
   let yMax = bounds.yMax + pad;
@@ -289,7 +365,7 @@ function chartBounds(spec) {
 }
 
 function hasRenderableData(spec) {
-  if (spec.kind === 'bar') return spec.rows.length > 0;
+  if (spec.kind === 'bar' || spec.kind === 'hbar') return spec.rows.length > 0;
   if (spec.kind === 'stackedBar') return spec.groups.some((group) => group.segments.some((segment) => segment.value > 0));
   if (spec.kind === 'distribution') return spec.rows.length > 0;
   return spec.series.length > 0;
@@ -312,15 +388,34 @@ function distributionLabels(spec, width) {
 
 function makeFrame(canvas, spec) {
   const prepared = prepareCanvas(canvas);
-  const [top, right, padBottom, left] = CHART_PAD[spec.kind] || CHART_PAD.line;
-  const { rotate: rotateLabels, bottom } = spec.kind === 'distribution'
+  const [padTop, right, padBottom, padLeft] = CHART_PAD[spec.kind] || CHART_PAD.line;
+  const top = padTop + (spec.options.yTitle ? 16 : 0);
+  // Horizontal bars name each row to the left of the plot, so the labels set the left padding.
+  const rowLabels = spec.kind === 'hbar' ? spec.rows.map((row) => row.label) : (spec.options.yLabels || []);
+  const left = rowLabels.length
+    ? Math.ceil(Math.max(0, ...rowLabels.map((label) => prepared.ctx.measureText(label).width))) + padLeft
+    : padLeft;
+  const { rotate: rotateLabels, bottom: distributionBottom } = spec.kind === 'distribution'
     ? distributionLabels(spec, prepared.width)
     : { rotate: false, bottom: padBottom };
+  let bottom = distributionBottom + (spec.options.xTitle ? 18 : 0);
+  if (spec.kind === 'bar' || spec.kind === 'stackedBar') {
+    const labels = spec.kind === 'bar' ? spec.rows.map((row) => row.label) : spec.groups.map((group) => group.label);
+    const compact = spec.options.compactLabels && canvas.id !== 'chartModalCanvas';
+    const widest = Math.max(0, ...labels.map((label) => prepared.ctx.measureText(
+      compact && label.length > 10 ? `${label.slice(0, 9)}…` : label,
+    ).width));
+    bottom = Math.max(padBottom, Math.ceil(widest * Math.SQRT1_2) + 52);
+  }
   const bounds = chartBounds(spec);
   const plotWidth = prepared.width - left - right;
   const plotHeight = prepared.height - top - bottom;
-  const xSpan = bounds.xMax - bounds.xMin || 1;
-  const ySpan = bounds.yMax - bounds.yMin || 1;
+  const xTransform = spec.options.xScale === 'log' ? Math.log1p : (value) => value;
+  const yTransform = spec.options.yScale === 'log' ? Math.log1p : (value) => value;
+  const xMin = xTransform(bounds.xMin);
+  const yMin = yTransform(bounds.yMin);
+  const xSpan = xTransform(bounds.xMax) - xMin || 1;
+  const ySpan = yTransform(bounds.yMax) - yMin || 1;
   return {
     ...prepared,
     ...bounds,
@@ -333,9 +428,39 @@ function makeFrame(canvas, spec) {
     rotateLabels,
     spec,
     top,
-    x(value) { return left + ((value - bounds.xMin) / xSpan) * plotWidth; },
-    y(value) { return top + (1 - ((value - bounds.yMin) / ySpan)) * plotHeight; },
+    x(value) { return left + ((xTransform(value) - xMin) / xSpan) * plotWidth; },
+    y(value) { return top + (1 - ((yTransform(value) - yMin) / ySpan)) * plotHeight; },
   };
+}
+
+function drawHorizontalAxes(frame, style) {
+  const { ctx, left, plotHeight, plotWidth, spec, top } = frame;
+  const count = frame.xStep ? Math.round(frame.xMax / frame.xStep) : 5;
+  for (let step = 0; step <= count; step += 1) {
+    const value = frame.xMax * (step / count);
+    const x = frame.x(value);
+    ctx.strokeStyle = style.grid;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, top + plotHeight);
+    ctx.stroke();
+    ctx.fillStyle = style.text;
+    ctx.textAlign = 'center';
+    ctx.fillText(formatAxis(value, { ...spec.options, decimals: tickDecimals(frame.xMax / count) }), x, top + plotHeight + 18);
+    ctx.textAlign = 'start';
+  }
+  ctx.strokeStyle = style.axis;
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(left, top + plotHeight);
+  ctx.lineTo(left + plotWidth, top + plotHeight);
+  ctx.stroke();
+  if (spec.options.xTitle) {
+    ctx.fillStyle = style.text;
+    ctx.textAlign = 'right';
+    ctx.fillText(spec.options.xTitle, left + plotWidth, top + plotHeight + 36);
+    ctx.textAlign = 'start';
+  }
 }
 
 function drawFrame(frame) {
@@ -344,16 +469,31 @@ function drawFrame(frame) {
   ctx.clearRect(0, 0, frame.width, height);
   ctx.font = FONT;
   ctx.lineWidth = 1;
-  for (let step = 0; step <= 5; step += 1) {
-    const value = frame.yMin + (frame.yMax - frame.yMin) * (step / 5);
+  if (spec.kind === 'hbar') return drawHorizontalAxes(frame, style);
+  const yLabels = spec.options.yLabels || [];
+  const tickCount = frame.yStep ? Math.round((frame.yMax - frame.yMin) / frame.yStep) : 5;
+  const yTicks = yLabels.length
+    ? yLabels.map((_label, index) => index)
+    : (spec.options.yScale === 'log'
+      ? logTicks(frame.yMin, frame.yMax)
+      : Array.from({ length: tickCount + 1 }, (_entry, step) => frame.yMin + (frame.yMax - frame.yMin) * (step / tickCount)));
+  for (const value of yTicks) {
     const y = frame.y(value);
     ctx.strokeStyle = style.grid;
     ctx.beginPath();
     ctx.moveTo(left, y);
     ctx.lineTo(left + plotWidth, y);
     ctx.stroke();
-    ctx.fillStyle = style.text;
-    ctx.fillText(formatAxis(value, spec.options), 8, y + 4);
+    ctx.fillStyle = yLabels.length ? style.strong : style.text;
+    if (yLabels.length) {
+      ctx.font = LABEL_FONT;
+      ctx.textAlign = 'right';
+      ctx.fillText(yLabels[value], left - 8, y + 4);
+      ctx.textAlign = 'start';
+      ctx.font = FONT;
+    } else {
+      ctx.fillText(formatAxis(value, { ...spec.options, decimals: tickDecimals((frame.yMax - frame.yMin) / tickCount) }), 8, y + 4);
+    }
   }
   ctx.strokeStyle = style.axis;
   ctx.beginPath();
@@ -362,6 +502,9 @@ function drawFrame(frame) {
   ctx.lineTo(left + plotWidth, top + plotHeight);
   ctx.stroke();
   if (spec.kind === 'bar' || spec.kind === 'stackedBar' || spec.kind === 'distribution') return;
+  const xOptions = spec.kind === 'scatter' && spec.options.xMode !== 'time'
+    ? { ...spec.options, xDecimals: tickDecimals((frame.xMax - frame.xMin) / 5) }
+    : spec.options;
   xTicks(frame.xMin, frame.xMax, spec.options).forEach((value) => {
     const x = frame.x(value);
     ctx.strokeStyle = style.grid;
@@ -370,8 +513,15 @@ function drawFrame(frame) {
     ctx.lineTo(x, top + plotHeight);
     ctx.stroke();
     ctx.fillStyle = style.text;
-    ctx.fillText(formatX(value, spec.options), x - 10, top + plotHeight + 18);
+    ctx.fillText(formatX(value, xOptions), x - 10, top + plotHeight + 18);
   });
+  ctx.fillStyle = style.text;
+  if (spec.options.xTitle) {
+    ctx.textAlign = 'right';
+    ctx.fillText(spec.options.xTitle, left + plotWidth, top + plotHeight + 36);
+    ctx.textAlign = 'start';
+  }
+  if (spec.options.yTitle) ctx.fillText(spec.options.yTitle, 8, top - 6);
 }
 
 function drawRotatedLabel(ctx, text, x, y) {
@@ -454,6 +604,69 @@ function drawLine(frame) {
   });
 }
 
+function drawScatter(frame) {
+  frame.spec.series.forEach((entry) => {
+    frame.ctx.fillStyle = entry.color;
+    frame.ctx.strokeStyle = theme().text;
+    // Points carry no text of their own: names that overlap are unreadable, so the legend and hover name them.
+    entry.points.forEach((point) => {
+      // Interquartile ranges over the repetitions, when the point summarizes several.
+      frame.ctx.save();
+      frame.ctx.strokeStyle = withAlpha(entry.color, 0.7);
+      frame.ctx.lineWidth = 1.5;
+      frame.ctx.beginPath();
+      if (isFiniteNumber(point.xLo) && isFiniteNumber(point.xHi)) {
+        frame.ctx.moveTo(frame.x(point.xLo), frame.y(point.y));
+        frame.ctx.lineTo(frame.x(point.xHi), frame.y(point.y));
+      }
+      if (isFiniteNumber(point.lo) && isFiniteNumber(point.hi)) {
+        frame.ctx.moveTo(frame.x(point.x), frame.y(point.lo));
+        frame.ctx.lineTo(frame.x(point.x), frame.y(point.hi));
+      }
+      frame.ctx.stroke();
+      frame.ctx.restore();
+      frame.ctx.beginPath();
+      frame.ctx.arc(frame.x(point.x), frame.y(point.y), 5, 0, Math.PI * 2);
+      frame.ctx.fill();
+      frame.ctx.stroke();
+    });
+  });
+}
+
+function drawHorizontalBars(frame) {
+  const { ctx, spec } = frame;
+  const slot = frame.plotHeight / Math.max(1, spec.rows.length);
+  const barHeight = Math.max(6, Math.min(20, slot * 0.7));
+  spec.rows.forEach((row, index) => {
+    const centerY = frame.top + slot * (index + 0.5);
+    ctx.fillStyle = row.color;
+    ctx.fillRect(frame.left, centerY - barHeight / 2, Math.max(0, frame.x(row.value) - frame.left), barHeight);
+    ctx.fillStyle = theme().strong;
+    ctx.font = LABEL_FONT;
+    ctx.textAlign = 'right';
+    ctx.fillText(row.label, frame.left - 8, centerY + 4);
+    ctx.textAlign = 'start';
+    ctx.fillStyle = theme().text;
+    ctx.font = FONT;
+    // Interquartile range across repetitions, as a whisker over the bar.
+    let valueEnd = frame.x(row.value);
+    if (isFiniteNumber(row.lo) && isFiniteNumber(row.hi)) {
+      ctx.strokeStyle = theme().text;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(frame.x(row.lo), centerY);
+      ctx.lineTo(frame.x(row.hi), centerY);
+      ctx.moveTo(frame.x(row.lo), centerY - 4);
+      ctx.lineTo(frame.x(row.lo), centerY + 4);
+      ctx.moveTo(frame.x(row.hi), centerY - 4);
+      ctx.lineTo(frame.x(row.hi), centerY + 4);
+      ctx.stroke();
+      valueEnd = Math.max(valueEnd, frame.x(row.hi));
+    }
+    ctx.fillText(formatExact(row.value), valueEnd + 6, centerY + 4);
+  });
+}
+
 function drawStackedArea(frame) {
   const { ctx, spec, xValues } = frame;
   const cumulative = new Array(xValues.length).fill(0);
@@ -498,7 +711,9 @@ function drawBars(frame) {
     frame.ctx.fillStyle = row.color;
     frame.ctx.fillRect(x, y, barWidth, frame.top + frame.plotHeight - y);
     frame.ctx.fillStyle = theme().text;
-    drawRotatedLabel(frame.ctx, row.label, x + barWidth / 2 + 4, frame.height - frame.bottom + 44);
+    const label = frame.spec.options.compactLabels && frame.canvas.id !== 'chartModalCanvas' && row.label.length > 10
+      ? `${row.label.slice(0, 9)}…` : row.label;
+    drawRotatedLabel(frame.ctx, label, x + barWidth / 2 + 4, frame.height - frame.bottom + 44);
   });
 }
 
@@ -591,13 +806,88 @@ function drawDistribution(frame) {
     hitboxes.push({ count: row.values.length, label: row.label, max, median, min, q1, q3, x0: centerX - slot * 0.45, x1: centerX + slot * 0.45, y0: frame.top, y1: frame.height - frame.bottom });
   });
   frame.canvas._distributionPayload = { hitboxes, mode: frame.spec.options.mode };
-  frame.canvas.style.cursor = hitboxes.length ? 'pointer' : 'default';
+  frame.canvas.style.cursor = hitboxes.length ? 'crosshair' : 'default';
+}
+
+/**
+ * Draw a heatmap with one row per series, one column per x value and, when given, a bar of the
+ * count behind each column above it. Returns the geometry the hover needs.
+ */
+function drawHeatmap(prepared, spec) {
+  const { ctx, height, width } = prepared;
+  const style = theme();
+  const rows = spec.series;
+  const columns = Array.from(new Set(rows.flatMap((entry) => entry.points.map((point) => point.x)))).sort((a, b) => a - b);
+  const totals = new Map((spec.totals || []).map((entry) => [Number(entry.x), Number(entry.total)]));
+  const left = Math.ceil(Math.max(0, ...rows.map((entry) => ctx.measureText(entry.label).width))) + CHART_PAD.heatmap[3] + 8;
+  const top = CHART_PAD.heatmap[0] + (totals.size ? 56 : 0);
+  const plotWidth = width - left - CHART_PAD.heatmap[1];
+  const plotHeight = height - top - CHART_PAD.heatmap[2] - (spec.options.xTitle ? 18 : 0);
+  const layout = { cellHeight: plotHeight / rows.length, cellWidth: plotWidth / columns.length, left, plotHeight, plotWidth, top };
+  const values = rows.map((entry) => new Map(entry.points.map((point) => [point.x, point])));
+  const peak = Math.max(1e-9, ...rows.flatMap((entry) => entry.points.map((point) => point.y)));
+  const base = '#2f6fb3';
+  ctx.clearRect(0, 0, width, height);
+  ctx.font = FONT;
+  rows.forEach((entry, row) => {
+    const y = top + row * layout.cellHeight;
+    ctx.fillStyle = style.strong;
+    ctx.font = LABEL_FONT;
+    ctx.textAlign = 'right';
+    ctx.fillText(entry.label, left - 8, y + layout.cellHeight / 2 + 4);
+    ctx.textAlign = 'start';
+    ctx.font = FONT;
+    columns.forEach((column, index) => {
+      const x = left + index * layout.cellWidth;
+      const point = values[row].get(column);
+      if (!point) {
+        // No data in this window: an empty outline, not a zero.
+        ctx.strokeStyle = style.grid;
+        ctx.strokeRect(x + 0.5, y + 0.5, layout.cellWidth - 1, layout.cellHeight - 1);
+        return;
+      }
+      const intensity = Math.min(1, point.y / peak);
+      ctx.fillStyle = withAlpha(base, 0.08 + 0.92 * intensity);
+      ctx.fillRect(x + 0.5, y + 0.5, layout.cellWidth - 1, layout.cellHeight - 1);
+      if (layout.cellWidth >= 30 && layout.cellHeight >= 14) {
+        ctx.fillStyle = intensity > 0.55 ? '#ffffff' : style.text;
+        ctx.textAlign = 'center';
+        ctx.fillText(point.y >= 9.5 || point.y === 0 ? String(Math.round(point.y)) : point.y.toFixed(1), x + layout.cellWidth / 2, y + layout.cellHeight / 2 + 4);
+        ctx.textAlign = 'start';
+      }
+    });
+  });
+  const stride = Math.max(1, Math.ceil(56 / layout.cellWidth));
+  ctx.fillStyle = style.text;
+  columns.forEach((column, index) => {
+    if (index % stride) return;
+    ctx.textAlign = 'center';
+    ctx.fillText(formatElapsed(column), left + (index + 0.5) * layout.cellWidth, top + plotHeight + 16);
+    ctx.textAlign = 'start';
+  });
+  if (spec.options.xTitle) {
+    ctx.textAlign = 'right';
+    ctx.fillText(spec.options.xTitle, left + plotWidth, top + plotHeight + 34);
+    ctx.textAlign = 'start';
+  }
+  if (totals.size) {
+    const peakTotal = Math.max(1, ...totals.values());
+    ctx.fillText(`${spec.options.yTitle || 'Total'} (max ${formatShortNumber(peakTotal)})`, left, CHART_PAD.heatmap[0] - 2);
+    ctx.fillStyle = withAlpha(style.text, 0.45);
+    columns.forEach((column, index) => {
+      const barHeight = 34 * (totals.get(column) || 0) / peakTotal;
+      ctx.fillRect(left + index * layout.cellWidth + 1, top - 6 - barHeight, Math.max(1, layout.cellWidth - 2), barHeight);
+    });
+  }
+  return { columns, kind: 'heatmap', layout, series: rows, totals: Object.fromEntries(totals) };
 }
 
 const MARK_RENDERERS = {
   bar: drawBars,
+  hbar: drawHorizontalBars,
   distribution: drawDistribution,
   line: drawLine,
+  scatter: drawScatter,
   stackedArea: drawStackedArea,
   stackedBar: drawStackedBars,
 };
@@ -609,6 +899,15 @@ function tooltip(canvas) {
   canvas.parentElement.appendChild(tip);
   canvas._chartTooltip = tip;
   return tip;
+}
+
+// Puts the tooltip beside the pointer, on its left side when the chart's right edge would cut it off.
+function placeTooltip(tip, rect, x, y) {
+  tip.hidden = false;
+  const width = tip.offsetWidth || 0;
+  const height = tip.offsetHeight || 0;
+  tip.style.left = `${x + 12 + width > rect.width ? Math.max(10, x - 12 - width) : x + 12}px`;
+  tip.style.top = `${Math.max(10, Math.min(y + 12, rect.height - height - 10))}px`;
 }
 
 function hideTooltip(canvas) {
@@ -625,7 +924,10 @@ function installLineTooltip(canvas) {
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     if (x < payload.left || x > payload.left + payload.plotWidth || y < payload.top || y > payload.top + payload.plotHeight) return hideTooltip(canvas);
-    const targetX = payload.xMin + ((x - payload.left) / payload.plotWidth) * ((payload.xMax - payload.xMin) || 1);
+    const ratio = (x - payload.left) / payload.plotWidth;
+    const targetX = payload.options.xScale === 'log'
+      ? Math.expm1(Math.log1p(payload.xMin) + ratio * (Math.log1p(payload.xMax) - Math.log1p(payload.xMin)))
+      : payload.xMin + ratio * ((payload.xMax - payload.xMin) || 1);
     let anchor = null;
     payload.series.flatMap((entry) => entry.points).forEach((point) => {
       if (!anchor || Math.abs(point.x - targetX) < Math.abs(anchor.x - targetX)) anchor = point;
@@ -653,11 +955,104 @@ function installLineTooltip(canvas) {
       list.appendChild(item);
     });
     tip.appendChild(list);
-    tip.style.left = `${Math.min(Math.max(10, x + 12), Math.max(10, rect.width - 250))}px`;
-    tip.style.top = `${Math.min(Math.max(10, y + 12), Math.max(10, rect.height - 220))}px`;
-    tip.hidden = false;
+    placeTooltip(tip, rect, x, y);
   });
   canvas._lineTooltipInstalled = true;
+}
+
+function installValueTooltip(canvas) {
+  if (canvas._valueTooltipInstalled || !canvas.parentElement) return;
+  canvas.addEventListener('mouseleave', () => hideTooltip(canvas));
+  canvas.addEventListener('mousemove', (event) => {
+    const payload = canvas._chartPayload;
+    if (!payload || !['bar', 'hbar', 'stackedBar', 'stackedArea', 'scatter'].includes(payload.kind)) return hideTooltip(canvas);
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    if (x < payload.left || x > payload.left + payload.plotWidth || y < payload.top || y > payload.top + payload.plotHeight) return hideTooltip(canvas);
+    const xFraction = (x - payload.left) / payload.plotWidth;
+    const yFraction = 1 - (y - payload.top) / payload.plotHeight;
+    const yValue = payload.options.yScale === 'log'
+      ? Math.expm1(Math.log1p(payload.yMin) + yFraction * (Math.log1p(payload.yMax) - Math.log1p(payload.yMin)))
+      : payload.yMin + yFraction * (payload.yMax - payload.yMin);
+    const xPixel = (value) => payload.left + (
+      payload.options.xScale === 'log'
+        ? (Math.log1p(value) - Math.log1p(payload.xMin)) / (Math.log1p(payload.xMax) - Math.log1p(payload.xMin) || 1)
+        : (value - payload.xMin) / (payload.xMax - payload.xMin || 1)
+    ) * payload.plotWidth;
+    const yPixel = (value) => payload.top + (1 - (
+      payload.options.yScale === 'log'
+        ? (Math.log1p(value) - Math.log1p(payload.yMin)) / (Math.log1p(payload.yMax) - Math.log1p(payload.yMin) || 1)
+        : (value - payload.yMin) / (payload.yMax - payload.yMin || 1)
+    )) * payload.plotHeight;
+    let title;
+    let rows;
+    if (payload.kind === 'bar') {
+      const row = payload.rows[Math.min(payload.rows.length - 1, Math.floor(xFraction * payload.rows.length))];
+      title = row.label;
+      rows = [{ color: row.color, label: 'Value', value: row.value }];
+    } else if (payload.kind === 'hbar') {
+      const row = payload.rows[Math.min(payload.rows.length - 1, Math.floor((1 - yFraction) * payload.rows.length))];
+      title = row.label;
+      rows = [{ color: row.color, label: 'Value', value: row.value }];
+      if (isFiniteNumber(row.lo) && isFiniteNumber(row.hi)) rows.push({ color: row.color, label: 'IQR', text: `${formatExact(row.lo)} to ${formatExact(row.hi)}` });
+    } else if (payload.kind === 'stackedBar') {
+      const group = payload.groups[Math.min(payload.groups.length - 1, Math.floor(xFraction * payload.groups.length))];
+      let total = 0;
+      const segment = group.segments.find((entry) => {
+        total += entry.value;
+        return yValue <= total;
+      });
+      if (!segment) return hideTooltip(canvas);
+      title = group.label;
+      rows = [{ color: segment.color, label: segment.label, value: segment.value }];
+    } else if (payload.kind === 'stackedArea') {
+      const xs = Array.from(new Set(payload.series.flatMap((entry) => entry.points.map((point) => point.x))));
+      const anchor = xs.reduce((best, value) => Math.abs(xPixel(value) - x) < Math.abs(xPixel(best) - x) ? value : best);
+      title = payload.options.xMode === 'time' ? formatX(anchor, payload.options) : String(anchor);
+      rows = payload.series
+        .map((entry) => ({ color: entry.color, label: entry.label, value: entry.points.find((point) => point.x === anchor)?.y || 0 }))
+        .sort((left, right) => right.value - left.value);
+    } else {
+      const points = payload.series.flatMap((entry) => entry.points.map((point) => ({ entry, point })));
+      const hit = points.reduce((best, candidate) => {
+        const distance = Math.hypot(xPixel(candidate.point.x) - x, yPixel(candidate.point.y) - y);
+        return !best || distance < best.distance ? { ...candidate, distance } : best;
+      }, null);
+      if (!hit || hit.distance > 16) return hideTooltip(canvas);
+      title = hit.point.label ? `${hit.entry.label} · ${hit.point.label}` : hit.entry.label;
+      const yLabels = payload.options.yLabels || [];
+      const withRange = (value, low, high) => (isFiniteNumber(low) && isFiniteNumber(high)
+        ? `${formatExact(value)} (IQR ${formatExact(low)} to ${formatExact(high)})` : null);
+      rows = [
+        { color: hit.entry.color, label: 'X', value: hit.point.x, xAxis: true, text: withRange(hit.point.x, hit.point.xLo, hit.point.xHi) ?? undefined },
+        yLabels.length
+          ? { color: hit.entry.color, label: 'Row', text: yLabels[Math.round(hit.point.y)] }
+          : { color: hit.entry.color, label: 'Y', value: hit.point.y, text: withRange(hit.point.y, hit.point.lo, hit.point.hi) ?? undefined },
+      ];
+    }
+    const tip = tooltip(canvas);
+    tip.textContent = '';
+    tip.appendChild(el('div', 'chart-tooltip-title', title));
+    const list = el('div', 'chart-tooltip-list');
+    rows.forEach((row) => {
+      const item = el('div', 'chart-tooltip-row');
+      const label = el('div', 'chart-tooltip-label');
+      const swatch = el('span', 'legend-swatch');
+      swatch.style.background = row.color;
+      label.appendChild(swatch);
+      label.appendChild(el('span', null, row.label));
+      item.appendChild(label);
+      const value = row.text ?? (row.xAxis && payload.options.xMode === 'time'
+        ? formatX(row.value, payload.options)
+        : formatExact(row.value, !row.xAxis && payload.options.yClampPct ? '%' : ''));
+      item.appendChild(el('div', 'chart-tooltip-value', value));
+      list.appendChild(item);
+    });
+    tip.appendChild(list);
+    placeTooltip(tip, rect, x, y);
+  });
+  canvas._valueTooltipInstalled = true;
 }
 
 // A single document listener closes open export menus and tooltips on outside clicks. Listeners bound
@@ -680,17 +1075,55 @@ function installOutsideClickCloser() {
   });
 }
 
+function installHeatmapTooltip(canvas) {
+  if (canvas._heatmapTooltipInstalled || !canvas.parentElement) return;
+  canvas.addEventListener('mouseleave', () => hideTooltip(canvas));
+  canvas.addEventListener('mousemove', (event) => {
+    const payload = canvas._chartPayload;
+    if (payload?.kind !== 'heatmap') return hideTooltip(canvas);
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const { cellHeight, cellWidth, left, plotHeight, plotWidth, top } = payload.layout;
+    if (x < left || x >= left + plotWidth || y >= top + plotHeight) return hideTooltip(canvas);
+    const column = payload.columns[Math.floor((x - left) / cellWidth)];
+    let title = 'All mutators';
+    let rows = [{ label: 'Total', text: formatExact(payload.totals[column] ?? 0) }];
+    if (y >= top) {
+      const entry = payload.series[Math.floor((y - top) / cellHeight)];
+      const point = entry.points.find((candidate) => candidate.x === column);
+      title = entry.label;
+      rows = point
+        ? [{ label: 'Value', text: `${formatExact(point.y, '%')}` }, { label: 'Count', text: point.label || '' }]
+        : [{ label: 'Value', text: 'no data in this window' }];
+    }
+    const tip = tooltip(canvas);
+    tip.textContent = '';
+    tip.appendChild(el('div', 'chart-tooltip-title', `${title} · ${formatElapsed(column)}`));
+    const list = el('div', 'chart-tooltip-list');
+    rows.forEach((row) => {
+      const item = el('div', 'chart-tooltip-row');
+      item.appendChild(el('div', 'chart-tooltip-label', row.label));
+      item.appendChild(el('div', 'chart-tooltip-value', row.text));
+      list.appendChild(item);
+    });
+    tip.appendChild(list);
+    placeTooltip(tip, rect, x, y);
+  });
+  canvas._heatmapTooltipInstalled = true;
+}
+
 function installDistributionTooltip(canvas) {
   if (canvas._distributionTooltipInstalled || !canvas.parentElement) return;
-  installOutsideClickCloser();
-  canvas.addEventListener('click', (event) => {
+  canvas.addEventListener('mouseleave', () => hideTooltip(canvas));
+  canvas.addEventListener('mousemove', (event) => {
     const payload = canvas._distributionPayload;
     if (!payload?.hitboxes?.length) return hideTooltip(canvas);
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
-    const hit = payload.hitboxes.find((entry) => x >= entry.x0 && x <= entry.x1 && y >= entry.y0 && y <= entry.y1)
-      || payload.hitboxes.reduce((best, entry) => (Math.abs((entry.x0 + entry.x1) / 2 - x) < Math.abs((best.x0 + best.x1) / 2 - x) ? entry : best));
+    const hit = payload.hitboxes.find((entry) => x >= entry.x0 && x <= entry.x1 && y >= entry.y0 && y <= entry.y1);
+    if (!hit) return hideTooltip(canvas);
     const format = payload.mode === 'pct' ? ((value) => fmtPct(value, 2)) : formatShortNumber;
     const tip = tooltip(canvas);
     tip.textContent = '';
@@ -703,9 +1136,7 @@ function installDistributionTooltip(canvas) {
       table.appendChild(tr);
     });
     tip.appendChild(table);
-    tip.style.left = `${Math.min(Math.max(10, x + 12), Math.max(10, rect.width - 230))}px`;
-    tip.style.top = `${Math.min(Math.max(10, y + 12), Math.max(10, rect.height - 160))}px`;
-    tip.hidden = false;
+    placeTooltip(tip, rect, x, y);
   });
   canvas._distributionTooltipInstalled = true;
 }
@@ -726,12 +1157,20 @@ function renderCanvasChart(canvas, rawSpec = {}) {
   const spec = normalizeSpec(rawSpec);
   // Give turned fuzzer names under a distribution the height they need.
   const turnedLabels = distributionLabels(spec, canvas.getBoundingClientRect().width);
-  canvas.style.height = turnedLabels.rotate ? `${220 + turnedLabels.bottom - CHART_PAD.distribution[2]}px` : '';
+  if (canvas.id !== 'chartModalCanvas') {
+    canvas.style.height = turnedLabels.rotate ? `${220 + turnedLabels.bottom - CHART_PAD.distribution[2]}px`
+      : (spec.kind === 'bar' ? '340px' : (spec.kind === 'hbar' ? `${Math.max(140, spec.rows.length * 24 + 56)}px` : (spec.options.yLabels?.length ? `${Math.max(340, spec.options.yLabels.length * 26 + 70)}px` : (spec.kind === 'heatmap' ? `${Math.max(200, spec.series.length * 22 + 130)}px` : ''))));
+  }
   const prepared = prepareCanvas(canvas);
   if (!hasRenderableData(spec)) {
     canvas._chartPayload = null;
     drawNoData(prepared.ctx, prepared.width, prepared.height, rawSpec.emptyMessage || 'No data');
     return null;
+  }
+  if (spec.kind === 'heatmap') {
+    canvas._chartPayload = drawHeatmap(prepared, spec);
+    installHeatmapTooltip(canvas);
+    return { kind: 'heatmap' };
   }
   const frame = makeFrame(canvas, spec);
   if (frame.plotWidth <= 0 || frame.plotHeight <= 0) {
@@ -742,17 +1181,32 @@ function renderCanvasChart(canvas, rawSpec = {}) {
   drawFrame(frame);
   MARK_RENDERERS[spec.kind]?.(frame);
   const payload = JSON.parse(JSON.stringify(exportPayload(frame)));
-  canvas._chartPayload = { ...payload, left: frame.left, plotHeight: frame.plotHeight, plotWidth: frame.plotWidth, top: frame.top, xMax: frame.xMax, xMin: frame.xMin };
+  canvas._chartPayload = { ...payload, left: frame.left, plotHeight: frame.plotHeight, plotWidth: frame.plotWidth, top: frame.top, xMax: frame.xMax, xMin: frame.xMin, yMax: frame.yMax, yMin: frame.yMin };
   if (spec.kind === 'line') installLineTooltip(canvas);
+  if (['bar', 'hbar', 'stackedBar', 'stackedArea', 'scatter'].includes(spec.kind)) installValueTooltip(canvas);
   if (spec.kind === 'distribution') installDistributionTooltip(canvas);
   return payload;
 }
 
-function renderLegend(host, series = []) {
+function renderLegend(host, series = [], { hidden = null, onToggle = null } = {}) {
   if (!host) return;
   host.textContent = '';
   series.forEach((entry, index) => {
-    const item = el('div', 'legend-item');
+    const off = Boolean(hidden?.has(labelFor(entry, index)));
+    const item = el('div', off ? 'legend-item off' : 'legend-item');
+    if (onToggle) {
+      // A legend entry switches its series off and on again.
+      item.tabIndex = 0;
+      item.setAttribute('role', 'button');
+      item.setAttribute('aria-pressed', String(!off));
+      item.addEventListener('click', () => onToggle(labelFor(entry, index)));
+      item.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onToggle(labelFor(entry, index));
+        }
+      });
+    }
     const swatch = el('span', 'legend-swatch');
     swatch.style.background = colorFor(entry, index);
     item.appendChild(swatch);
@@ -855,7 +1309,7 @@ function escapeLatex(value) {
 }
 
 function buildLatex(payload) {
-  if (!payload?.kind) return null;
+  if (!payload?.kind || payload.kind === 'heatmap') return null;
   const lines = [
     '\\documentclass[tikz]{standalone}',
     '\\usepackage{pgfplots}',
@@ -865,15 +1319,17 @@ function buildLatex(payload) {
     '\\begin{tikzpicture}',
     '  \\begin{axis}[width=\\linewidth,height=0.58\\linewidth,grid=both,legend style={draw=none,fill=none,font=\\small}]',
   ];
-  if (payload.kind === 'line' || payload.kind === 'stackedArea') {
+  if (payload.kind === 'line' || payload.kind === 'stackedArea' || payload.kind === 'scatter') {
     (payload.series || []).forEach((entry) => {
       const coords = (entry.points || []).map((point) => `(${Number(point.x)},${Number(point.y)})`).join(' ');
-      lines.push(`    \\addplot+[mark=none] coordinates { ${coords} };`);
+      lines.push(`    \\addplot+[mark=${payload.kind === 'scatter' ? '*' : 'none'}] coordinates { ${coords} };`);
       lines.push(`    \\addlegendentry{${escapeLatex(entry.label)}}`);
     });
-  } else if (payload.kind === 'bar') {
+  } else if (payload.kind === 'bar' || payload.kind === 'hbar') {
     (payload.rows || []).forEach((row, index) => {
-      lines.push(`    \\addplot+[ybar] coordinates { (${index + 1},${Number(row.value)}) };`);
+      lines.push(payload.kind === 'hbar'
+        ? `    \\addplot+[xbar] coordinates { (${Number(row.value)},${index + 1}) };`
+        : `    \\addplot+[ybar] coordinates { (${index + 1},${Number(row.value)}) };`);
       lines.push(`    \\addlegendentry{${escapeLatex(row.label)}}`);
     });
   } else if (payload.kind === 'stackedBar') {
@@ -1105,6 +1561,19 @@ function renderElementToCanvas(element) {
   return canvas;
 }
 
+/**
+ * Write table rows as CSV with one column per column key; a missing value is an empty field.
+ */
+export function buildCsv(columns, rows) {
+  const field = (value) => {
+    if (value === null || value === undefined) return '';
+    const text = String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  return [columns.map((column) => field(column.key)), ...rows.map((row) => columns.map((column) => field(row[column.key])))]
+    .map((line) => line.join(',')).join('\r\n') + '\r\n';
+}
+
 async function exportElement(element, fileName, format) {
   if (format === 'latex') {
     const latex = buildTableLatex(element);
@@ -1118,11 +1587,11 @@ async function exportElement(element, fileName, format) {
   return exportCanvas(canvas, fileName || 'table', format);
 }
 
-function installExportMenu(triggerButton, onSelect) {
+function installExportMenu(triggerButton, onSelect, formats = EXPORT_FORMATS) {
   const host = triggerButton.parentElement;
   host.classList.add('export-menu-host');
   const menu = el('div', 'export-menu');
-  EXPORT_FORMATS.forEach(([value, label]) => {
+  formats.forEach(([value, label]) => {
     const option = el('button', 'export-menu-item', label);
     option.type = 'button';
     option.addEventListener('click', async () => {
@@ -1162,7 +1631,7 @@ export function installElementExportMenu(triggerButton, element, fileName) {
  * Create a standard canvas chart card.
  */
 /**
- * Open a line chart large over the page, with its legend and hover values.
+ * Open a chart large over the page, with its legend and hover values.
  */
 function openChartModal(spec, title, subtitle) {
   const modal = byId('chartModal');
@@ -1193,7 +1662,12 @@ export function makeCanvasCard({ title, subtitle = '', withLegend = false, expor
   const subtitleEl = part(card, 'subtitle');
   const canvas = part(card, 'canvas');
   canvas.addEventListener('click', () => {
-    if (canvas._chartSpec?.kind === 'line') openChartModal(canvas._chartSpec, titleEl.textContent, subtitleEl.textContent);
+    if (canvas._chartSpec?.kind && canvas._chartSpec.kind !== 'distribution') {
+      openChartModal(canvas._chartSpec, titleEl.textContent, subtitleEl.textContent);
+    }
+  });
+  part(card, 'zoom').addEventListener('click', () => {
+    if (canvas._chartSpec?.kind) openChartModal(canvas._chartSpec, titleEl.textContent, subtitleEl.textContent);
   });
   const exportHandle = { payload: null, surface: null };
   const legend = part(card, 'legend');
@@ -1278,7 +1752,7 @@ function updateCanvasExportSurface(canvas, legend) {
 /**
  * Create a standard matrix or table card.
  */
-export function makeMatrixCard({ title, subtitle = '' }) {
+export function makeMatrixCard({ title, subtitle = '', csv = null }) {
   const card = fromTemplate('tplMatrixCard');
   const titleEl = part(card, 'title');
   const subtitleEl = part(card, 'subtitle');
@@ -1286,7 +1760,11 @@ export function makeMatrixCard({ title, subtitle = '' }) {
   titleEl.textContent = title;
   subtitleEl.textContent = subtitle;
   let currentExportName = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  installExportMenu(part(card, 'download'), (format) => exportElement(body, currentExportName, format));
+  installExportMenu(part(card, 'download'), (format) => {
+    if (format !== 'csv') return exportElement(body, currentExportName, format);
+    downloadBlob(new Blob([buildCsv(csv.columns, csv.rows)], { type: 'text/csv' }), `${currentExportName}.csv`);
+    return true;
+  }, csv ? [...EXPORT_FORMATS, ['csv', 'Csv']] : EXPORT_FORMATS);
   return {
     body,
     card,
@@ -1316,7 +1794,7 @@ export function renderDataTable(host, columns, rows) {
     host.appendChild(el('div', 'matrix-empty', 'No data.'));
     return;
   }
-  const table = el('table', 'table');
+  const table = el('table', 'table data-table');
   const thead = el('thead');
   const headerRow = el('tr');
   (columns || []).forEach((column) => {
@@ -1348,14 +1826,26 @@ export function renderChartCard(card, spec = {}) {
   if (card.canvas) {
     card.canvas._chartCard = card;
     card.canvas._chartSpec = spec;
-    card.canvas.classList.toggle('zoomable', spec.kind === 'line');
+    card.canvas.classList.toggle('zoomable', spec.kind !== 'distribution');
   }
   if (spec.title !== undefined) card.setTitle?.(spec.title);
   if (spec.subtitle !== undefined) card.setSubtitle?.(spec.subtitle);
   if (spec.exportName !== undefined) card.setExportName?.(spec.exportName);
-  if (card.canvas && spec.kind && card.exportHandle) card.exportHandle.payload = renderCanvasChart(card.canvas, spec);
-  else if (card.canvas && spec.kind) renderCanvasChart(card.canvas, spec);
-  if (card.legend && spec.legend !== false) renderLegend(card.legend, spec.legendSeries || spec.series || []);
+  card.hiddenSeries = card.hiddenSeries || new Set();
+  const drawn = card.hiddenSeries.size && spec.series
+    ? { ...spec, series: spec.series.filter((entry, index) => !card.hiddenSeries.has(labelFor(entry, index))) }
+    : spec;
+  if (card.canvas && spec.kind && card.exportHandle) card.exportHandle.payload = renderCanvasChart(card.canvas, drawn);
+  else if (card.canvas && spec.kind) renderCanvasChart(card.canvas, drawn);
+  if (card.legend && spec.legend !== false) {
+    renderLegend(card.legend, spec.legendSeries || spec.series || [], {
+      hidden: card.hiddenSeries,
+      onToggle: spec.series?.length > 1 ? (label) => {
+        if (!card.hiddenSeries.delete(label)) card.hiddenSeries.add(label);
+        renderChartCard(card, spec);
+      } : null,
+    });
+  }
   if (card.canvas && card.exportHandle) card.exportHandle.surface = updateCanvasExportSurface(card.canvas, card.legend);
 }
 

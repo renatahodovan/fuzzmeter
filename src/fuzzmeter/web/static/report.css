@@ -481,6 +481,8 @@ h3{ margin:10px 0 8px 0; font-size:14px; }
 }
 .table.matrix th,.table.matrix td{ white-space:nowrap; min-width:86px; }
 .table.fuzzer-matrix{ width:max-content; table-layout:auto; font-size:12px; }
+.table.data-table{ width:max-content; min-width:100%; table-layout:auto; }
+.table.data-table th,.table.data-table td{ white-space:nowrap; }
 .table.fuzzer-matrix th,.table.fuzzer-matrix td{ min-width:0; padding:5px 7px; }
 .table.fuzzer-matrix thead th{ vertical-align:bottom; text-align:center; }
 .matrix-col-label{ writing-mode:vertical-rl; transform:rotate(180deg); }
@@ -877,7 +879,7 @@ canvas{
   padding:8px 12px 10px;
   border-top:1px solid var(--border);
   background:var(--canvas-bg);
-  color:var(--muted);
+  color:var(--text);
   font-size:12px;
 }
 .chart-legend[hidden]{
@@ -891,6 +893,9 @@ canvas{
   border:1px solid rgba(255,255,255,.14);
 }
 .legend-text{ white-space:nowrap; }
+.legend-item[role=button]{ cursor:pointer; }
+.legend-item.off{ opacity:.4; }
+.legend-item.off .legend-text{ text-decoration:line-through; }
 
 .matrix-wrap{
   min-width:0;

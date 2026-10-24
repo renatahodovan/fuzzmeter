@@ -14,6 +14,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict
 
+from fuzzers.afl_grammarinator.run import metrics
 from fuzzers.aflplusplus.run import fuzz as aflplusplus_fuzzer
 from fuzzmeter.resources.instrumentation import utils
 
@@ -53,7 +54,7 @@ def get_custom_metrics(
 ) -> dict[str, Any] | None:
     '''Return Grammarinator AFL custom mutator metrics for one snapshot.'''
 
-    return aflplusplus_fuzzer.get_custom_metrics(
+    return metrics.get_custom_metrics(
         trial_root,
         snapshot_dir=snapshot_dir,
         cutoff_elapsed_s=cutoff_elapsed_s,

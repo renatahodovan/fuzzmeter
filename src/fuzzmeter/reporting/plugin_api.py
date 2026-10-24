@@ -18,8 +18,11 @@ from .analyzers.trial_analysis import TrialReport
 ChartType = Literal[
     'bar',
     'distribution',
+    'hbar',
+    'heatmap',
     'line',
     'matrix',
+    'scatter',
     'stacked_area',
     'stacked_bar',
     'table',
@@ -36,6 +39,9 @@ class DataPoint:
     y: int | float | None
     lo: int | float | None = None
     hi: int | float | None = None
+    label: str | None = None
+    x_lo: int | float | None = None
+    x_hi: int | float | None = None
 
 
 @dataclass(frozen=True)
@@ -80,10 +86,18 @@ class ChartSpec:
     subtitle: str | None = None
     x_mode: ChartXMode = 'index'
     y_mode: ChartYMode = 'absolute'
+    x_scale: Literal['linear', 'log'] = 'linear'
+    y_scale: Literal['linear', 'log'] = 'linear'
+    y_labels: list[str] = field(default_factory=list)
+    x_title: str | None = None
+    y_title: str | None = None
     series: list[ChartSeries] = field(default_factory=list)
     matrix: MatrixData | None = None
     columns: list[TableColumn] = field(default_factory=list)
     rows: list[dict[str, Any]] = field(default_factory=list)
+    wide: bool = False
+    y_scale_switch: bool = False
+    collapsed: bool = False
 
 
 @dataclass(frozen=True)

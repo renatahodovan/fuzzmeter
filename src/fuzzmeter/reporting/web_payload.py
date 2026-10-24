@@ -89,6 +89,8 @@ def _chart_warning(chart: Any) -> str | None:
         return f'unsupported x mode: {chart.x_mode}'
     if chart.y_mode not in ALLOWED_Y_MODES:
         return f'unsupported y mode: {chart.y_mode}'
+    if chart.x_scale not in ('linear', 'log') or chart.y_scale not in ('linear', 'log'):
+        return 'unsupported chart scale'
     if chart.type == 'matrix':
         matrix_warning = _matrix_warning(chart.matrix)
         if matrix_warning:
@@ -116,6 +118,8 @@ def _serialize_point(point: DataPoint) -> dict[str, Any]:
         'y': point.y,
         'lo': point.lo,
         'hi': point.hi,
+        **({'label': point.label} if point.label is not None else {}),
+        **({'x_lo': point.x_lo, 'x_hi': point.x_hi} if point.x_lo is not None and point.x_hi is not None else {}),
     }
 
 
@@ -150,6 +154,14 @@ def _serialize_chart(chart: ChartSpec) -> dict[str, Any]:
         'subtitle': chart.subtitle,
         'x_mode': chart.x_mode,
         'y_mode': chart.y_mode,
+        **({'x_scale': chart.x_scale} if chart.x_scale != 'linear' else {}),
+        **({'y_scale': chart.y_scale} if chart.y_scale != 'linear' else {}),
+        **({'y_labels': list(chart.y_labels)} if chart.y_labels else {}),
+        **({'x_title': chart.x_title} if chart.x_title else {}),
+        **({'y_title': chart.y_title} if chart.y_title else {}),
+        **({'wide': True} if chart.wide else {}),
+        **({'y_scale_switch': True} if chart.y_scale_switch else {}),
+        **({'collapsed': True} if chart.collapsed else {}),
         'series': [_serialize_series(series) for series in chart.series],
         'matrix': _serialize_matrix(chart.matrix),
         'columns': [{'key': column.key, 'label': column.label, 'kind': column.kind} for column in chart.columns],

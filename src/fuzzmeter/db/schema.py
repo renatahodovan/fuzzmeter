@@ -155,6 +155,17 @@ _SCHEMA = [
     )
     ''',
     '''
+    CREATE TABLE IF NOT EXISTS grafl_bug_origins(
+      bug_id INTEGER NOT NULL,
+      trial_id INTEGER NOT NULL,
+      source_name TEXT NOT NULL,
+      first_seen_ts INTEGER NOT NULL,
+      PRIMARY KEY(bug_id, trial_id),
+      FOREIGN KEY(bug_id) REFERENCES bugs(bug_id) ON DELETE CASCADE,
+      FOREIGN KEY(trial_id) REFERENCES trials(trial_id) ON DELETE CASCADE
+    )
+    ''',
+    '''
     CREATE TABLE IF NOT EXISTS resource_telemetry(
       trial_id INTEGER NOT NULL,
       idx INTEGER NOT NULL,

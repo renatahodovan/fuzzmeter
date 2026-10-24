@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ..db import DB
-from ..db.bug import BugRecord, ensure_bug, upsert_bug_hits
+from ..db.bug import BugRecord, ensure_bug, upsert_bug_hits, upsert_grafl_bug_origin
 from ..trial.models import TrialInstance
 from .coverage_measure import CRASHES_FILE, CoverageBatch
 from .ingest import DetectedFile
@@ -47,6 +47,7 @@ def save_crash_hits(
     '''Persist the combined reproduction results of one complete snapshot.'''
     config = trial.config
     hits, bug_data_by_key = _collect_bug_hits(reproduced)
+    bug_ids_by_key: dict[str, int] = {}
 
     for bug_key, count in hits.items():
         bug_data = bug_data_by_key[bug_key]
@@ -68,6 +69,20 @@ def save_crash_hits(
             ),
         )
         upsert_bug_hits(db, bug_id=bug_id, snapshot_id=snapshot_id, hits=count)
+        bug_ids_by_key[bug_key] = bug_id
+
+    if trial.config.case.fuzzer.name == 'afl_grammarinator':
+        for bug_key, metadata, first_seen_ts in reproduced:
+            if metadata.get('afl_crash_file'):
+                match = re.search(r'(?:^|,)time:(\d+)(?:,|$)', metadata['afl_crash_file'])
+                discovery_ts = trial.start_ts + int(match.group(1)) // 1000 if match else first_seen_ts
+                upsert_grafl_bug_origin(
+                    db,
+                    bug_id=bug_ids_by_key[bug_key],
+                    trial_id=trial.db_id,
+                    source_name=metadata['afl_crash_file'],
+                    first_seen_ts=discovery_ts,
+                )
 
 
 def _collect_bug_hits(
@@ -117,6 +132,8 @@ def classify_batch_crashes(*, batch: CoverageBatch, snapshot_dir: Path) -> list[
             crash_copy = snapshot_dir / 'crashes' / new_file.rel_path
             crash_copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(input_path, crash_copy)
+        else:
+            classified[1]['afl_crash_file'] = input_path.name
         results.append(classified)
     return results
 

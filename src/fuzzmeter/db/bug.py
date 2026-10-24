@@ -153,3 +153,17 @@ def upsert_bug_hits(db: DB, *, bug_id: int, snapshot_id: int, hits: int) -> None
         'INSERT OR REPLACE INTO bug_hits(bug_id, snapshot_id, hits) VALUES(?,?,?)',
         (bug_id, snapshot_id, hits),
     )
+
+
+def upsert_grafl_bug_origin(db: DB, *, bug_id: int, trial_id: int, source_name: str, first_seen_ts: int) -> None:
+    '''Keep, per trial, the earliest AFL crash file that reproduced a deduplicated GRAFL bug.'''
+    db.exec(
+        '''
+        INSERT INTO grafl_bug_origins(bug_id,trial_id,source_name,first_seen_ts) VALUES(?,?,?,?)
+        ON CONFLICT(bug_id,trial_id) DO UPDATE SET
+          source_name=excluded.source_name,
+          first_seen_ts=excluded.first_seen_ts
+        WHERE excluded.first_seen_ts < grafl_bug_origins.first_seen_ts
+        ''',
+        (bug_id, trial_id, source_name, first_seen_ts),
+    )

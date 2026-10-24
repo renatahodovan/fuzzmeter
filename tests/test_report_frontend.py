@@ -39,6 +39,48 @@ def _javascript_string_array(source: str, name: str) -> tuple[str, ...]:
     return tuple(re.findall(r"'([^']+)'", _javascript_constant_block(source, name)))
 
 
+# Renders chart specs on a canvas that records its drawing calls, to smoke-test charts.js without a browser.
+CANVAS_HARNESS = r'''
+    import assert from 'node:assert/strict';
+    import { renderChartCard } from './src/fuzzmeter/web/static/report/charts.js';
+
+    const calls = [];
+    const state = {};
+    const ctx = new Proxy(state, {
+      get: (target, name) => {
+        if (name === 'measureText') return (text) => ({ width: String(text).length * 6 });
+        return name in target ? target[name] : (...args) => { calls.push({ name, args, fill: target.fillStyle, font: target.font }); };
+      },
+      set: (target, name, value) => { target[name] = value; return true; },
+    });
+    globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+    globalThis.window = { devicePixelRatio: 1 };
+    const node = () => ({
+      children: [], className: '', listeners: {}, attrs: {}, style: {}, _text: '',
+      appendChild(child) { this.children.push(child); return child; },
+      setAttribute(name, value) { this.attrs[name] = value; },
+      addEventListener(type, handler) { this.listeners[type] = handler; },
+      getContext: () => ctx,
+      get textContent() { return this._text; },
+      set textContent(value) { this._text = value; this.children = []; },
+    });
+    globalThis.document = { documentElement: {}, createElement: node };
+
+    function render(spec, width = 700, height = 340) {
+      calls.length = 0;
+      const canvas = {
+        id: 'c', style: {}, classList: { toggle() {} }, parentElement: null,
+        addEventListener() {}, getContext: () => ctx, getBoundingClientRect: () => ({ width, height }),
+      };
+      const card = { canvas, legend: node(), setTitle() {}, setSubtitle() {}, setExportName() {} };
+      renderChartCard(card, spec);
+      return { canvas, card, calls: calls.slice() };
+    }
+    const texts = (drawn) => drawn.filter((call) => call.name === 'fillText').map((call) => call.args[0]);
+    const rects = (drawn) => drawn.filter((call) => call.name === 'fillRect');
+'''
+
+
 class ReportFrontendTest(unittest.TestCase):
     """Verify browser-side summary and ranking derivation."""
 
@@ -167,6 +209,199 @@ class ReportFrontendTest(unittest.TestCase):
               tickFailureNotice({ failed_snapshot_ticks: 2 }),
               'Warning: 2 snapshot ticks failed. Coverage and crash curves may contain unmeasured gaps.',
             );
+        '''
+        subprocess.run(
+            ['node', '--no-warnings', '--input-type=module', '-e', script],
+            cwd=REPO_ROOT,
+            check=True,
+        )
+
+    def test_horizontal_bars_name_every_row_in_full_and_keep_the_given_order(self) -> None:
+        script = CANVAS_HARNESS + r'''
+            const rows = ['regenerate_rule', 'regenerate_rare', 'unrestricted_hoist_rule'].map((label, index) => (
+              { label, value: 3 - index, color: '#4e79a7' }
+            ));
+            const { calls: drawn, canvas } = render({ kind: 'hbar', rows, options: { integer: true } });
+            const labels = texts(drawn);
+            assert.deepEqual(labels.filter((text) => text.includes('_')), rows.map((row) => row.label));
+            assert.equal(rects(drawn).length, 3);
+            const named = drawn.filter((call) => call.name === 'fillText' && call.args[0].includes('_'));
+            assert.ok(named.every((call) => call.font.startsWith('600 ')), 'row names use the heavier font');
+            assert.ok(drawn.filter((call) => call.name === 'fillText' && /^\d$/.test(call.args[0])).every((call) => call.font.startsWith('12px')), 'ticks keep the normal font');
+            assert.ok(rects(drawn)[0].args[2] > rects(drawn)[2].args[2], 'bar length follows the value');
+            assert.ok(['0', '1', '2', '3'].every((tick) => labels.includes(tick)), labels.join(','));
+            assert.equal(canvas._chartPayload.kind, 'hbar');
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_tooltips_flip_to_the_left_of_the_pointer_near_the_right_edge(self) -> None:
+        script = CANVAS_HARNESS + r'''
+            const made = [];
+            document.createElement = () => {
+              const node = { style: {}, hidden: false, offsetWidth: 250, offsetHeight: 80, appendChild() {}, getContext: () => ctx };
+              made.push(node);
+              return node;
+            };
+            const listeners = {};
+            const canvas = {
+              id: 'c', style: {}, classList: { toggle() {} }, parentElement: { appendChild() {} },
+              addEventListener: (name, handler) => { listeners[name] = handler; },
+              getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 700, height: 340 }),
+            };
+            const spec = { kind: 'line', series: [{ label: 'a', color: '#f00', points: [{ x: 1, y: 1 }, { x: 2, y: 2 }] }], options: { xMode: 'index' } };
+            renderChartCard({ canvas, setTitle() {}, setSubtitle() {}, setExportName() {} }, spec);
+            const tip = () => made.find((node) => node.style.left !== undefined);
+            listeners.mousemove({ clientX: 100, clientY: 100 });
+            assert.equal(tip().style.left, '112px');
+            listeners.mousemove({ clientX: 680, clientY: 100 });
+            assert.equal(tip().style.left, `${680 - 12 - 250}px`);
+            listeners.mousemove({ clientX: 100, clientY: 300 });
+            assert.equal(tip().style.top, `${340 - 80 - 10}px`);
+
+            // A stacked area lists every series at the hovered time, not only the one under the pointer.
+            made.length = 0;
+            const areaCanvas = { ...canvas, addEventListener: (name, handler) => { listeners[name] = handler; }, parentElement: { appendChild() {} } };
+            const areaSeries = ['a', 'b', 'c'].map((label, index) => ({ label, color: '#00f', points: [{ x: 60, y: 10 * (index + 1) }, { x: 120, y: 5 }] }));
+            renderChartCard({ canvas: areaCanvas, setTitle() {}, setSubtitle() {}, setExportName() {} }, { kind: 'stackedArea', series: areaSeries, options: { xMode: 'time', yClampPct: true, yMax: 100 } });
+            listeners.mousemove({ clientX: 56, clientY: 250 });
+            const rowsShown = made.filter((node) => node.className === 'chart-tooltip-row').length;
+            assert.equal(rowsShown, 3);
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_scatter_with_row_labels_names_rows_and_leaves_points_unlabeled(self) -> None:
+        script = CANVAS_HARNESS + r'''
+            const series = [{
+              label: 'wrap_from_pool', color: '#4e79a7',
+              points: [{ x: 600, y: 1, label: 'Rep 0' }, { x: 900, y: 1, label: 'Rep 1' }, { x: 1200, y: 0 }],
+            }];
+            const yLabels = ['Bug 2 (no AFL crash file)', 'Bug 1'];
+            const { calls: drawn, canvas } = render({ kind: 'scatter', series, options: { xMode: 'time', yLabels } });
+            const labels = texts(drawn);
+            assert.ok(yLabels.every((label) => labels.includes(label)), labels.join('|'));
+            assert.ok(drawn.filter((call) => yLabels.includes(call.args[0])).every((call) => call.font.startsWith('600 ')), 'row names use the heavier font');
+            assert.ok(!labels.includes('wrap_from_pool'), 'the series name is not drawn next to its points');
+            assert.equal(drawn.filter((call) => call.name === 'arc').length, 3);
+            assert.equal(canvas._chartPayload.options.yLabels.length, 2);
+            assert.equal(canvas._chartPayload.series[0].points[0].label, 'Rep 0');
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_scatter_axes_follow_the_data_and_draw_interquartile_bars(self) -> None:
+        script = CANVAS_HARNESS + r'''
+            const point = { x: 4.5, y: 12, lo: 8, hi: 16, x_lo: 3, x_hi: 6 };
+            const series = [{ label: 'wrap_from_pool', color: '#4e79a7', points: [point] }, {
+              label: 'regenerate_rule', color: '#f28e2b', points: [{ x: 2.5, y: 30, lo: 25, hi: 35, x_lo: 2, x_hi: 3 }],
+            }];
+            const { calls: drawn, canvas } = render({ kind: 'scatter', series, options: { xTitle: 'Execution share (%)', yTitle: 'Yield' } });
+            const payload = canvas._chartPayload;
+            assert.ok(payload.xMax < 10 && payload.xMax > 6 && payload.xMin >= 0 && payload.xMin < 2, `x ${payload.xMin}..${payload.xMax}`);
+            assert.ok(payload.yMax < 45 && payload.yMin > 0, `y ${payload.yMin}..${payload.yMax}`);
+            assert.equal(drawn.filter((call) => call.name === 'arc').length, 2);
+            // One horizontal and one vertical bar per point on top of what the same chart draws without ranges.
+            const bare = series.map((entry) => ({ ...entry, points: entry.points.map(({ x, y }) => ({ x, y })) }));
+            const lines = (calls) => calls.filter((call) => call.name === 'lineTo').length;
+            assert.equal(lines(drawn) - lines(render({ kind: 'scatter', series: bare, options: {} }).calls), 4);
+            const labels = texts(drawn);
+            assert.ok(labels.includes('Execution share (%)') && labels.includes('Yield'), labels.join('|'));
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_horizontal_bars_draw_interquartile_whiskers(self) -> None:
+        script = CANVAS_HARNESS + r'''
+            const rows = [{ label: 'a', value: 30, lo: 20, hi: 40, color: '#4e79a7' }, { label: 'b', value: 10, color: '#f28e2b' }];
+            const { calls: drawn } = render({ kind: 'hbar', rows, options: { xTitle: 'Discarded share (%)' } });
+            const bare = render({ kind: 'hbar', rows: rows.map(({ label, value, color }) => ({ label, value, color })), options: {} }).calls;
+            const lines = (calls) => calls.filter((call) => call.name === 'lineTo').length;
+            assert.equal(lines(drawn) - lines(bare), 3, 'one whisker with two caps for the row that has a range');
+            assert.ok(texts(drawn).includes('Discarded share (%)'));
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_heatmap_draws_every_cell_leaves_missing_windows_empty_and_shows_totals(self) -> None:
+        script = CANVAS_HARNESS + r'''
+            const series = [
+              { label: 'regenerate_rule', color: '#f28e2b', points: [{ x: 180, y: 50, label: '4 of 8' }, { x: 360, y: 100, label: '2 of 2' }, { x: 540, y: 10, label: '1 of 10' }] },
+              { label: 'wrap_from_pool', color: '#4e79a7', points: [{ x: 180, y: 50, label: '4 of 8' }, { x: 540, y: 0, label: '0 of 10' }] },
+            ];
+            const totals = [{ x: 180, total: 8 }, { x: 360, total: 2 }, { x: 540, total: 10 }];
+            const { calls: drawn, canvas } = render({ kind: 'heatmap', series, totals, options: { xMode: 'time', xTitle: 'Elapsed time', yTitle: 'Entries per window' } }, 700, 260);
+            // Five cells with data and the three total bars are filled; the one window without data is only outlined.
+            assert.equal(rects(drawn).length, 5 + 3);
+            assert.equal(drawn.filter((call) => call.name === 'strokeRect').length, 1);
+            const labels = texts(drawn);
+            assert.ok(['regenerate_rule', 'wrap_from_pool', '3m', '6m', '9m'].every((text) => labels.includes(text)), labels.join('|'));
+            assert.ok(labels.some((text) => text.startsWith('Entries per window (max 10')));
+            assert.ok(drawn.filter((call) => ['regenerate_rule', 'wrap_from_pool'].includes(call.args[0])).every((call) => call.font.startsWith('600 ')), 'row names use the heavier font');
+            assert.equal(canvas._chartPayload.kind, 'heatmap');
+            assert.equal(canvas._chartPayload.columns.length, 3);
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_logarithmic_axis_uses_round_ticks_and_spreads_small_values(self) -> None:
+        script = CANVAS_HARNESS + r'''
+            import { logTicks } from './src/fuzzmeter/web/static/report/charts.js';
+
+            assert.deepEqual(logTicks(3.4, 97), [5, 10, 20, 50]);
+            assert.deepEqual(logTicks(0.5, 1.5), [0.5, 1.5], 'a range without a round tick keeps its ends');
+            const series = [{ label: 'regenerate_rule', color: '#f28e2b', points: [{ x: 180, y: 90 }, { x: 540, y: 60 }, { x: 900, y: 7 }, { x: 1200, y: 9 }] }];
+            const linear = render({ kind: 'line', series, options: { xMode: 'time' } }).calls;
+            const log = render({ kind: 'line', series, options: { xMode: 'time', yScale: 'log' } }).calls;
+            // The series line is drawn last: moveTo the first point, then lineTo the other three.
+            const gap = (calls) => {
+              const [, low, high] = calls.filter((call) => call.name === 'lineTo').slice(-3).map((call) => call.args[1]);
+              return Math.abs(high - low);
+            };
+            assert.ok(gap(log) > 2 * gap(linear), `${gap(log)} vs ${gap(linear)}`);
+            assert.ok(['10', '20', '50'].every((tick) => texts(log).includes(tick)), texts(log).join('|'));
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_legend_entries_switch_series_off_and_on(self) -> None:
+        script = CANVAS_HARNESS + r'''
+            const series = ['a', 'b', 'c'].map((label, index) => ({ label, color: '#4e79a7', points: [{ x: 10 + index, y: 5 + index }] }));
+            const spec = { kind: 'scatter', series, options: {} };
+            const first = render(spec);
+            const arcs = (drawn) => drawn.filter((call) => call.name === 'arc').length;
+            assert.equal(arcs(first.calls), 3);
+            const items = () => first.card.legend.children;
+            assert.deepEqual(items().map((item) => item.children[1].textContent), ['a', 'b', 'c'], 'legend keeps the series order');
+            calls.length = 0;
+            items()[1].listeners.click();
+            assert.equal(arcs(calls), 2, 'the clicked series is no longer drawn');
+            assert.equal(items()[1].className, 'legend-item off');
+            assert.equal(items().length, 3, 'its entry stays so it can be switched back on');
+            calls.length = 0;
+            items()[1].listeners.click();
+            assert.equal(arcs(calls), 3);
+            assert.equal(items()[1].className, 'legend-item');
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_table_csv_has_one_column_per_key_and_empty_fields_for_missing_values(self) -> None:
+        script = r'''
+            import assert from 'node:assert/strict';
+            import { buildCsv } from './src/fuzzmeter/web/static/report/charts.js';
+
+            const columns = ['mutator', 'rep', 'emitted', 'yield'].map((key) => ({ key, label: key.toUpperCase() }));
+            const rows = [
+              { mutator: 'wrap_from_pool', rep: 0, emitted: 120, yield: 0.5 },
+              { mutator: 'odd,"name"', rep: 1, emitted: null },
+            ];
+            assert.equal(buildCsv(columns, rows), 'mutator,rep,emitted,yield\r\nwrap_from_pool,0,120,0.5\r\n"odd,""name""",1,,\r\n');
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
+    def test_counter_axes_use_whole_number_steps(self) -> None:
+        script = r'''
+            import assert from 'node:assert/strict';
+            import { integerTickStep } from './src/fuzzmeter/web/static/report/charts.js';
+
+            assert.deepEqual([0, 1, 3, 5, 6, 11, 23, 480].map(integerTickStep), [1, 1, 1, 1, 2, 5, 5, 100]);
+            for (const max of [1, 2, 7, 13, 99, 101, 4000]) {
+              const step = integerTickStep(max);
+              assert.ok(Number.isInteger(step) && step >= 1 && Math.ceil(max / step) <= 5, `${max} -> ${step}`);
+            }
         '''
         subprocess.run(
             ['node', '--no-warnings', '--input-type=module', '-e', script],
