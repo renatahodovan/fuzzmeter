@@ -64,10 +64,17 @@ fuzz_targets:
               - grammarinator/JavaScriptParserBase.py
             GRAMMAR_MUTATOR_NATIVE_GRAMMAR: /grammar-mutator/grammars/javascript.json
       gramatron:
-        # The converted grammar has no Gramatron automaton: Gramatron's GNF conversion runs
-        # out of memory on it, so only the native variant can be built.
         build:
           env:
+            # The generation grammar reshaped for Gramatron, see its header.
+            ANTLR_RULE: program
+            ANTLR_SPACES: false
+            ANTLR_GRAMMARS:
+              - grammarinator/JavaScriptLexer.g4
+              - grammarinator/gramatron/JavaScriptParser.g4
+            # The automaton of the stack limit 5 does not fit in the memory of a trial
+            # (it does not even fit in 7 GB to build); 4 gives 191 MB, 2.8 GB once loaded.
+            GRAMATRON_STACK_LIMIT: 4
             GRAMATRON_NATIVE_GRAMMAR: /afl/custom_mutators/gramatron/grammars/js/source_automata.json
       atnwalk:
         build:

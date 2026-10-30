@@ -60,10 +60,16 @@ fuzz_targets:
               - grammarinator/LuaLexerBase.py
               - grammarinator/LuaParserBase.py
       gramatron:
-        # The converted grammar has no Gramatron automaton: Gramatron's GNF conversion runs
-        # out of memory on it, so only the native variant can be built.
         build:
           env:
+            # The grammar reshaped for Gramatron, see its header.
+            ANTLR_RULE: start_
+            ANTLR_GRAMMARS:
+              - grammarinator/LuaLexer.g4
+              - grammarinator/gramatron/LuaParser.g4
+            # The automaton of the stack limit 5 does not fit in the memory of a trial
+            # (it does not even fit in 7 GB to build); 4 gives 135 MB, 1.9 GB once loaded.
+            GRAMATRON_STACK_LIMIT: 4
             GRAMATRON_NATIVE_GRAMMAR: /atnwalk-grammars/gramatron/Lua_automata.json
       atnwalk:
         build:

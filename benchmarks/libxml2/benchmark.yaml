@@ -66,8 +66,10 @@ fuzz_targets:
             ANTLR_RULE: document
             ANTLR_GRAMMARS:
               - grammarinator/XMLLexer.g4
-              - grammarinator/generate_bnf/XMLParser.g4
+              - grammarinator/gramatron/XMLParser.g4
             ANTLR_SPACES: false
+            # A deeper nesting than the default 5, at a small cost: 13 MB, 0.2 GB once loaded.
+            GRAMATRON_STACK_LIMIT: 7
       atnwalk:
         build:
           env:
