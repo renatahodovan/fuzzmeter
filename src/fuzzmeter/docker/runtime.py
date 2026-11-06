@@ -29,6 +29,7 @@ class DockerRuntime:
     # CPUs of the measurement containers (coverage, crash reproduction, snapshot decoding), or None
     # to let them use any.
     measurement_cpus: str | None = None
+    tmpfs_run_dir: Path | None = None
 
     def out_volume_mount(self, container_path: str = '/tmp/fuzzmeter/out') -> str:
         '''Return the shared output volume mount specification.'''
@@ -36,6 +37,10 @@ class DockerRuntime:
 
     def map_out_path(self, host_path: Path, *, container_root: str = '/tmp/fuzzmeter/out') -> str:
         '''Map a host output path to the corresponding container output path.'''
+        if self.tmpfs_run_dir is not None:
+            resolved = host_path.resolve()
+            if resolved.is_relative_to(self.tmpfs_run_dir.resolve()):
+                return str(resolved)
         host_root = Path(self.out_src)
         if not host_root.is_absolute():
             return str(host_path)
@@ -51,6 +56,10 @@ class DockerRuntime:
         '''Return environment variables for host-side hook execution.'''
         env = os.environ.copy()
         env['FM_OUT_SRC'] = self.out_src
+        if self.tmpfs_run_dir is not None:
+            env['FM_TMPFS_RUN_DIR'] = str(self.tmpfs_run_dir)
+        else:
+            env.pop('FM_TMPFS_RUN_DIR', None)
         env['FM_LOG_LEVEL'] = os.environ['FM_LOG_LEVEL']
         if self.measurement_cpus:
             env['FM_MEASUREMENT_CPUS'] = self.measurement_cpus

@@ -186,6 +186,7 @@ class CampaignSettings:
     snapshot_export_every_ticks: int = 1
     memory: str | None = None
     memory_swap: str | None = None
+    tmpfs_workdir: str | None = None
     # Physical cores of its own for every trial, or None to leave the trials unpinned.
     cpus_per_trial: int | None = None
 
@@ -214,8 +215,11 @@ class CampaignConfig:
             }
             for case in self.cases
         }
+        data: dict[str, Any] = {'version': RUN_CONFIG_VERSION, 'fuzzers': fuzzers}
+        if self.settings.tmpfs_workdir is not None:
+            data['run'] = {'tmpfs_workdir': self.settings.tmpfs_workdir}
         (Path(run_dir) / RUN_CONFIG_FILE).write_text(
-            json.dumps({'version': RUN_CONFIG_VERSION, 'fuzzers': fuzzers}, indent=2, sort_keys=True),
+            json.dumps(data, indent=2, sort_keys=True),
             encoding='utf-8',
         )
 

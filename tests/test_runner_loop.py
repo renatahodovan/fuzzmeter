@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
+import time
 import unittest
 
 from concurrent.futures import Future
@@ -145,7 +146,6 @@ class _SchedulerStub:
     def __init__(self) -> None:
         self.registered = []
         self.unregistered = []
-        self.final_ticks = 0
         self.run_calls = 0
         self.stop_calls = 0
         self.failure: BaseException | None = None
@@ -159,11 +159,8 @@ class _SchedulerStub:
     def stop(self) -> None:
         self.stop_calls += 1
 
-    def unregister(self, trial_id: str) -> None:
+    def unregister(self, trial_id: str, *, completed: bool = False) -> None:
         self.unregistered.append(trial_id)
-
-    def schedule_final_tick(self) -> None:
-        self.final_ticks += 1
 
     def raise_if_failed(self) -> None:
         if self.failure is not None:
@@ -205,6 +202,106 @@ def _write_output(path: Path, content: str, *, mtime_s: int) -> None:
 
 class RunnerLoopTest(unittest.TestCase):
     '''Verify the main loop snapshot behavior without Docker side effects.'''
+
+    def test_first_wave_is_archived_while_second_wave_is_running(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db_path = root / 'state.db'
+            with DB.open(db_path) as db:
+                ensure_schema(db)
+                db.exec('INSERT INTO runs(run_id, created_ts, config_src) VALUES(?,?,?)', ('run', 1, 'config'))
+                db.commit()
+            ram = root / 'ram'
+            ram.mkdir()
+            configs = [_trial_config(root, rep_idx=rep) for rep in range(2)]
+            second_running = threading.Event()
+            telemetry_done = threading.Event()
+            coverage_done = threading.Event()
+
+            def run_trial(*, config, scheduler, **kwargs):
+                live = ram / config.trial_key / 'fuzz'
+                live.mkdir(parents=True)
+                (live / 'seed').write_text('data')
+                layout = TrialLayout.from_config(trial_dir=root / 'trials' / config.trial_key, cfg=config)
+                layout.trial_dir.mkdir(parents=True)
+                layout.fuzz_dir.symlink_to(live, target_is_directory=True)
+                trial = TrialInstance(config.rep_idx + 1, config, layout, 'container', {}, int(time.time()))
+                scheduler.register(trial)
+                if config.rep_idx == 1:
+                    second_running.set()
+                    first_archive = root / 'trials' / configs[0].trial_key / 'fuzz.tar.zst'
+                    deadline = time.monotonic() + 2
+                    while (not first_archive.is_file() or (ram / configs[0].trial_key).exists()) and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    self.assertTrue(first_archive.is_file(), 'first trial was not archived during the second wave')
+                    self.assertFalse((ram / configs[0].trial_key).exists())
+                scheduler.unregister(config.trial_key, completed=True)
+
+            def run_archive_command(command):
+                self.assertTrue(telemetry_done.is_set())
+                self.assertTrue(coverage_done.is_set())
+                if '-cf' in command:
+                    Path(command[command.index('-cf') + 1]).write_bytes(b'archive')
+
+            with patch('fuzzmeter.run.runner.run_one_trial', side_effect=run_trial), \
+                 patch('fuzzmeter.trial.tmpfs._run_command', side_effect=run_archive_command), \
+                 patch('fuzzmeter.run.runner.cleanup_containers'), \
+                 patch('fuzzmeter.run.runner.subprocess.run', return_value=Mock(stdout='')), \
+                 patch('fuzzmeter.snapshot.scheduler.collect_snapshots', return_value=[]), \
+                 patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage',
+                       side_effect=lambda **kwargs: coverage_done.set()), \
+                 patch('fuzzmeter.snapshot.scheduler.ResourceTelemetryCollector.collect',
+                       side_effect=lambda **kwargs: telemetry_done.set()):
+                _run_live_experiment(
+                    db_path=db_path,
+                    campaign_config=CampaignConfig(settings=CampaignSettings(
+                        parallel_jobs=2, tmpfs_workdir=str(ram)), cases=[]),
+                    run_dir=root, run_id='run',
+                    docker_runtime=DockerRuntime({}, str(root), '1000:1000', 'run', None, None, tmpfs_run_dir=ram),
+                    trial_configs=configs, stop_event=threading.Event(),
+                )
+            self.assertTrue(second_running.is_set())
+            self.assertTrue((root / 'trials' / configs[0].trial_key / 'fuzz.tar.zst').is_file())
+
+    def test_tmpfs_archive_waits_for_scheduler_join_on_success_and_failure(self) -> None:
+        for failure in (None, RuntimeError('trial failed'), KeyboardInterrupt()):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                cfg = _trial_config(root)
+                live = root / 'ram' / cfg.trial_key / 'fuzz'
+                live.mkdir(parents=True)
+                link = root / 'trials' / cfg.trial_key / 'work'
+                link.parent.mkdir(parents=True)
+                link.symlink_to(live)
+                scheduler = _SchedulerStub()
+                thread = _ThreadStub()
+                runtime = DockerRuntime({}, str(root), '1000:1000', 'run', None, None,
+                                        tmpfs_run_dir=root / 'ram')
+                archived = []
+
+                def archive(path, cpus, thread=thread, scheduler=scheduler, failure=failure, archived=archived):
+                    self.assertTrue(thread.joined)
+                    self.assertEqual(1, scheduler.stop_calls)
+                    archived.append(path)
+                    return True
+
+                with patch('fuzzmeter.run.runner.SnapshotScheduler', return_value=scheduler), \
+                     patch('fuzzmeter.run.runner.threading.Thread', return_value=thread), \
+                     patch('fuzzmeter.run.runner.run_one_trial'), \
+                     patch('fuzzmeter.run.runner._wait_for_futures', side_effect=failure), \
+                     patch('fuzzmeter.run.runner.cleanup_containers'), \
+                     patch('fuzzmeter.run.runner.subprocess.run', return_value=Mock(stdout='')), \
+                     patch('fuzzmeter.run.runner.archive_fuzz_dir', side_effect=archive):
+                    kwargs = {'db_path': root / 'state.db',
+                                  'campaign_config': CampaignConfig(settings=CampaignSettings(parallel_jobs=2, tmpfs_workdir=str(root / 'ram')), cases=[]),
+                                  'run_dir': root, 'run_id': 'run', 'docker_runtime': runtime,
+                                  'trial_configs': [cfg], 'stop_event': threading.Event()}
+                    if failure is None:
+                        _run_live_experiment(**kwargs)
+                    else:
+                        with self.assertRaises(type(failure)):
+                            _run_live_experiment(**kwargs)
+                self.assertEqual([link], archived)
 
     def test_live_resource_plan_and_empty_live_run_do_not_create_zero_worker_pool(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -466,7 +563,6 @@ class RunnerLoopTest(unittest.TestCase):
 
             self.assertEqual(run_dir, result)
             self.assertEqual(1, len(scheduler_refs))
-            self.assertEqual(1, scheduler_refs[0].final_ticks)
             self.assertEqual(1, scheduler_refs[0].stop_calls)
             self.assertEqual(1, len(thread_refs))
             self.assertTrue(thread_refs[0].started)
@@ -539,7 +635,7 @@ class RunnerLoopTest(unittest.TestCase):
 
         self.assertEqual('failed_measurement', status)
         container.stop.assert_called_once()
-        scheduler.unregister.assert_called_once_with(config.trial_key)
+        scheduler.unregister.assert_called_once_with(config.trial_key, completed=False)
 
     def test_process_tick_creates_tick_snapshot_and_runs_snapshot_work(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -548,6 +644,12 @@ class RunnerLoopTest(unittest.TestCase):
             trial = _create_trial_instance(root=root, db_path=db_path, start_ts=100)
             _write_output(trial.layout.corpus_dirs[0] / 'id:000001', 'corpus', mtime_s=110)
             _write_output(trial.layout.crashes_dirs[0] / 'id:000002', 'crash', mtime_s=120)
+            finalized = []
+
+            def on_finalized(finished):
+                with DB.open(db_path) as check_db:
+                    self.assertEqual('completed', db_snapshot.list_ticks(check_db, run_id='run')[0]['status'])
+                finalized.append(finished)
 
             scheduler = SnapshotScheduler(
                 db_path=db_path,
@@ -557,6 +659,7 @@ class RunnerLoopTest(unittest.TestCase):
                 every_seconds=60,
                 docker_runtime=None,
                 jobs=2,
+                on_trial_finalized=on_finalized,
             )
             snapshot = TrialCoverageSnapshot(
                 trial=trial,
@@ -581,6 +684,7 @@ class RunnerLoopTest(unittest.TestCase):
                             render_heavy=True,
                             trials=(trial,),
                             campaign_trials=(trial,),
+                            final_trials=(trial,),
                         )],
                         replay_mode=False,
                     )
@@ -596,6 +700,31 @@ class RunnerLoopTest(unittest.TestCase):
             self.assertEqual((trial,), process_coverage.call_args.kwargs['campaign_trials'])
             self.assertEqual('completed', tick['status'])
             self.assertIsNone(tick['error'])
+            self.assertEqual([trial], finalized)
+
+    def test_failed_final_coverage_does_not_release_trial(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db_path = root / 'state.db'
+            trial = _create_trial_instance(root=root, db_path=db_path, start_ts=100)
+            finalized = []
+            scheduler = SnapshotScheduler(
+                db_path=db_path, run_dir=root, run_id='run', campaign_seconds=300,
+                every_seconds=60, docker_runtime=None, on_trial_finalized=finalized.append,
+            )
+            with DB.open(db_path) as db:
+                db_snapshot.insert_tick(db, run_id='run', idx=1, ts=130)
+                db.commit()
+                with patch('fuzzmeter.snapshot.scheduler.collect_snapshots', return_value=[]), \
+                     patch('fuzzmeter.snapshot.scheduler.process_snapshot_coverage',
+                           side_effect=RuntimeError('coverage failed')), \
+                     self.assertRaisesRegex(RuntimeError, 'coverage failed'):
+                    scheduler._process_tick(
+                        db=db,
+                        items=[SnapshotData(1, 130, True, (trial,), (trial,), (trial,))],
+                        replay_mode=False,
+                    )
+            self.assertEqual([], finalized)
 
     def test_collector_parallelizes_trial_snapshot_collection(self) -> None:
         seen_threads: set[int] = set()

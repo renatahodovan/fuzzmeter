@@ -135,7 +135,7 @@ def _load_campaign_settings(data: dict[str, Any]) -> CampaignSettings:
         raise TypeError('Campaign build configuration must be a mapping.')
 
     unknown_run_keys = set(run_data) - {
-        'cpus_per_trial', 'memory', 'memory_swap', 'parallel_jobs', 'repetitions', 'snapshot', 'time_seconds',
+        'cpus_per_trial', 'memory', 'memory_swap', 'parallel_jobs', 'repetitions', 'snapshot', 'time_seconds', 'tmpfs_workdir',
     }
     if unknown_run_keys:
         LOG.warning('Unknown campaign run keys: %s', ', '.join(sorted(map(str, unknown_run_keys))))
@@ -146,7 +146,12 @@ def _load_campaign_settings(data: dict[str, Any]) -> CampaignSettings:
     if unknown_build_keys:
         LOG.warning('Unknown campaign build keys: %s', ', '.join(sorted(map(str, unknown_build_keys))))
 
+    tmpfs_workdir = run_data.get('tmpfs_workdir')
+    if tmpfs_workdir is not None and (not isinstance(tmpfs_workdir, str) or not Path(tmpfs_workdir).is_absolute()):
+        raise ValueError('run.tmpfs_workdir must be an absolute path string or null.')
+
     return CampaignSettings(
+        tmpfs_workdir=tmpfs_workdir,
         time_seconds=_normalized_int_value(
             'time_seconds', run_data.get('time_seconds', CampaignSettings.time_seconds), 60
         ),
@@ -188,10 +193,17 @@ def _replay_trials(data: dict[str, Any]) -> dict[str, tuple[Path, ...]]:
     specs = data.get('replay_trials') or {}
     if not isinstance(specs, dict) or not all(isinstance(paths, list) for paths in specs.values()):
         raise ValueError('replay_trials must map "benchmark:fuzz_target" specs to lists of directories.')
-    resolved = {spec: tuple(Path(p).expanduser().resolve() for p in paths) for spec, paths in specs.items()}
+    resolved: dict[str, tuple[Path, ...]] = {}
+    for spec, paths in specs.items():
+        expanded = [Path(p).expanduser() for p in paths]
+        resolved[spec] = tuple(
+            path.parent.resolve() / path.name
+            if path.name in ('fuzz', 'work') and (path.parent / 'fuzz.tar.zst').is_file() else path.resolve()
+            for path in expanded
+        )
     for path in (path for paths in resolved.values() for path in paths):
-        if not path.is_dir():
-            raise NotADirectoryError(f'Replay trial directory is not a directory: {path}')
+        if not path.is_dir() and not (path.name in ('fuzz', 'work') and (path.parent / 'fuzz.tar.zst').is_file()):
+            raise NotADirectoryError(f'Replay trial directory is not a directory and has no fuzz archive: {path}')
     return resolved
 
 
@@ -433,6 +445,9 @@ def load_campaign_config(*, fuzzer_dirs: dict[str, Path], benchmark_dirs: dict[s
         raise ValueError('No selected fuzzer supports any selected fuzz target.')
 
     settings = _load_campaign_settings(data)
+    if settings.tmpfs_workdir is not None:
+        for case in cases:
+            case.run_config['tmpfs_workdir'] = settings.tmpfs_workdir
     replay_counts = [len(case.replay_trials) for case in cases]
     if any(replay_counts) and set(replay_counts) != {settings.repetitions}:
         raise ValueError(

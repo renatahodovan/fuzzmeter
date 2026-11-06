@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 from fuzzmeter.docker import DockerImagePathMissingError
 from fuzzmeter.trial import workspace
-from tests.support.trials import make_campaign_case
+from tests.support.trials import make_campaign_case, make_trial_config
 
 
 class _SeedDocker:
@@ -35,6 +35,24 @@ class _SeedDocker:
 
 class TrialWorkspaceTest(unittest.TestCase):
     '''Verify seed corpus extraction from runner images.'''
+
+    def test_tmpfs_workspace_keeps_logs_on_disk(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            cfg = make_trial_config()
+            layout, _ = workspace.prepare_live_workspace(run_dir=root / 'run', cfg=cfg, tmpfs_run_dir=root / 'ram')
+            self.assertTrue(layout.fuzz_dir.is_symlink())
+            self.assertEqual(root / 'ram' / cfg.trial_key / 'fuzz', layout.fuzz_dir.resolve())
+            self.assertEqual('work', layout.fuzz_dir.name)
+            self.assertTrue(all(path.is_dir() for path in layout.corpus_dirs))
+            self.assertTrue(layout.fuzzer_log.is_file())
+            self.assertFalse(layout.logs_dir.is_symlink())
+
+    def test_disk_workspace_retains_work_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            layout, _ = workspace.prepare_live_workspace(run_dir=Path(tmp), cfg=make_trial_config())
+            self.assertEqual('work', layout.fuzz_dir.name)
+            self.assertFalse(layout.fuzz_dir.is_symlink())
 
     def test_seed_corpus_uses_fuzz_target_out_archive(self) -> None:
         '''Seed zips are looked up by fuzz target name in /out.'''

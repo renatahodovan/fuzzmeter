@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import patch
 
-from fuzzmeter.docker import DockerTimeoutError
+from fuzzmeter.docker import DockerRuntime, DockerTimeoutError
 from fuzzmeter.fuzzers.models import OutputPaths
 from fuzzmeter.trial.models import TrialConfig
 from fuzzmeter.trial.runtime import TrialContainer
@@ -152,6 +152,32 @@ class TrialRuntimeTest(unittest.TestCase):
                 Path('/tmp/fuzzmeter/out/2026-05-19_133200/targets/sqlite'),
                 container._mounted_path(target_bin),
             )
+
+    def test_tmpfs_trial_uses_fuzz_symlink_and_writable_mount(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            docker_runtime = DockerRuntime(
+                fuzzer_dirs={}, out_src=str(root), run_user='1000:1000', run_id='run-1',
+                memory=None, memory_swap=None, tmpfs_run_dir=Path('/dev/shm/fm/run-1'),
+            )
+            container = TrialContainer(
+                docker_runtime=docker_runtime, container_name='trial', config=_trial_config(root),
+                run_dir=root, input_corpus_dir=root / 'seeds', fuzzer_log=root / 'fuzzer.log', start_ts=1,
+            )
+            done = subprocess.CompletedProcess([], 0, stdout='container-id', stderr='')
+            with (
+                patch.object(container.docker, '_run', return_value=done) as run,
+                patch.object(container.docker, 'is_running', return_value=True),
+                patch('fuzzmeter.trial.runtime.time.sleep'),
+            ):
+                self.assertTrue(container.start())
+            args = run.call_args.args[0]
+            self.assertIn('/dev/shm/fm/run-1:/dev/shm/fm/run-1', args)
+            self.assertIn(
+                'FM_OUTPUT=/tmp/fuzzmeter/out/trials/aflplusplus__sqlite3-sqlite__rep0/work', args,
+            )
+            self.assertIn('FM_LOG=/tmp/fuzzmeter/out/trials/aflplusplus__sqlite3-sqlite__rep0/logs/fuzzer.log', args)
+            container._unregister_active_container('trial')
 
     def test_monitor_until_deadline_fails_when_container_exits_early(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

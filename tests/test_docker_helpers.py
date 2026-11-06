@@ -140,6 +140,39 @@ class DockerHelperTest(unittest.TestCase):
         with patch.dict('os.environ', {'FM_LOG_LEVEL': 'INFO'}, clear=True):
             self.assertEqual('0,8', runtime.hook_env()['FM_MEASUREMENT_CPUS'])
 
+    def test_tmpfs_mount_is_writable_only_for_trials(self) -> None:
+        runtime = DockerRuntime(
+            fuzzer_dirs={}, out_src='/out', run_user='1000:1000', run_id='run-1',
+            memory=None, memory_swap=None, tmpfs_run_dir=Path('/dev/shm/fm/run-1'),
+        )
+        docker = DockerClient(runtime)
+        done = subprocess.CompletedProcess([], 0, stdout='', stderr='')
+        with patch.object(docker, '_run', return_value=done) as run:
+            docker.start(ContainerSpec(image='trial', volumes=[docker.out_volume()]))
+            self.assertIn('/dev/shm/fm/run-1:/dev/shm/fm/run-1', run.call_args.args[0])
+            docker.run(image='coverage', kind='coverage', volumes=[docker.out_volume()])
+            self.assertIn('/dev/shm/fm/run-1:/dev/shm/fm/run-1:ro', run.call_args.args[0])
+            docker.run(image='build', kind='build')
+            self.assertNotIn('/dev/shm/fm/run-1:/dev/shm/fm/run-1:ro', run.call_args.args[0])
+        with patch.dict('os.environ', {'FM_LOG_LEVEL': 'INFO'}, clear=True):
+            self.assertEqual('/dev/shm/fm/run-1', runtime.hook_env()['FM_TMPFS_RUN_DIR'])
+
+    def test_tmpfs_symlink_maps_to_same_container_path(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            out = root / 'out'
+            out.mkdir()
+            ram = root / 'ram' / 'run-1'
+            ram.mkdir(parents=True)
+            link = out / 'fuzz'
+            link.symlink_to(ram, target_is_directory=True)
+            runtime = DockerRuntime(
+                fuzzer_dirs={}, out_src=str(out), run_user='1000:1000', run_id='run-1',
+                memory=None, memory_swap=None, tmpfs_run_dir=ram,
+            )
+            self.assertEqual(str(ram / 'queue' / 'input'), runtime.map_out_path(link / 'queue' / 'input'))
+            self.assertEqual('/tmp/fuzzmeter/out/log', runtime.map_out_path(out / 'log'))
+
     def test_run_raises_distinct_timeout_error(self) -> None:
         with self.assertRaises(DockerTimeoutError):
             DockerClient._run(

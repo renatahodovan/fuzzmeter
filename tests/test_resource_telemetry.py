@@ -56,6 +56,17 @@ def _active_trial(root: Path, *, db_id: int = 1) -> TrialInstance:
 class ResourceTelemetryTest(unittest.TestCase):
     '''Verify container telemetry is collected for active live trials.'''
 
+    def test_disk_usage_follows_work_directory_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            live = root / 'ram'
+            live.mkdir()
+            (live / 'queue').write_bytes(b'x' * 16384)
+            link = root / 'fuzz'
+            link.symlink_to(live)
+            self.assertEqual(ResourceTelemetryCollector._du_sk(live), ResourceTelemetryCollector._du_sk(link))
+            self.assertGreater(ResourceTelemetryCollector._du_sk(link), 0)
+
     def test_live_trials_collect_docker_stats(self) -> None:
         '''Live trials collect CPU, memory, and disk telemetry.'''
         with tempfile.TemporaryDirectory() as tmp_dir:

@@ -203,8 +203,7 @@ def _save_trial_snapshot(
     processed_by_kind: dict[str, list[Path]],
 ) -> TrialCoverageSnapshot | None:
     '''Store one collected trial snapshot and return its pending work.'''
-    # The final tick comes when the whole campaign ends, possibly long after the trial; the trial
-    # is snapshotted at its end, while its files were still collected up to the tick.
+    # Clamp the final tick to the configured trial deadline if shutdown ran late.
     end_ts = min(end_ts, trial.start_ts + trial.config.trial_timeout)
     prev_corpus_count = 0 if previous_snapshot is None else _safe_int(previous_snapshot.get('corpus_files')) or 0
     prepared_count = len(processed_by_kind['corpus']) + len(processed_by_kind['crashes'])

@@ -337,6 +337,10 @@ class DockerClient:
             args += ['-e', f'{key}={value}']
         for volume in volumes:
             args += ['-v', volume]
+        if (self.runtime is not None and self.runtime.tmpfs_run_dir is not None
+                and any(volume.startswith(f'{self.runtime.out_src}:') for volume in volumes)):
+            ram = self.runtime.tmpfs_run_dir
+            args += ['-v', f'{ram}:{ram}' + ('' if kind == 'trial' else ':ro')]
         return args
 
     def _label_args(self, *, kind: str, trial_key: str | None = None) -> list[str]:

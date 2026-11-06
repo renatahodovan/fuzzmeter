@@ -31,32 +31,34 @@ def prepare_replay_trial(
     run_dir: Path,
     run_id: str,
     cfg: ReplayTrialConfig,
+    source_dir: Path | None = None,
 ) -> ReplayTrialInstance:
     '''Prepare one replay trial workspace and detect its replay time range.'''
+    source_dir = source_dir if source_dir is not None else cfg.replay_dir
     layout = prepare_replay_workspace(run_dir=run_dir, cfg=cfg)
     LOG.info('Linking replay source from %s to %s', cfg.replay_dir, layout.fuzz_dir)
-    layout.fuzz_dir.symlink_to(cfg.replay_dir, target_is_directory=True)
+    layout.fuzz_dir.symlink_to(source_dir, target_is_directory=True)
     # Some fuzzers report their statistics only in their log, which a FuzzMeter trial keeps
     # beside the directory it fuzzed in.
     recorded_log = cfg.replay_dir.parent / FUZZER_LOG
-    if cfg.replay_dir.name == FUZZ_DIR.name and recorded_log.is_file():
+    if cfg.replay_dir.name in (FUZZ_DIR.name, 'fuzz') and recorded_log.is_file():
         shutil.copyfile(recorded_log, layout.fuzzer_log)
 
-    replay_start_ns = cfg.replay_dir.stat().st_mtime_ns
+    replay_start_ns = source_dir.stat().st_mtime_ns
     for corpus_root in cfg.output_paths.corpus_roots:
-        if not (cfg.replay_dir / corpus_root).is_dir():
+        if not (source_dir / corpus_root).is_dir():
             raise RuntimeError(f'Replay trial path must contain the corpus root {corpus_root}: {cfg.replay_dir}')
 
     file_times_ns: dict[str, int] = {}
     for output_root in (*cfg.output_paths.corpus_roots, *cfg.output_paths.crashes_roots):
-        root = cfg.replay_dir / output_root
+        root = source_dir / output_root
         if not root.is_dir():
             continue
         for path in root.rglob('*'):
             if not path.is_file():
                 continue
 
-            rel_path = path.relative_to(cfg.replay_dir)
+            rel_path = path.relative_to(source_dir)
             if any(part.startswith('.') for part in rel_path.parts):
                 continue
 

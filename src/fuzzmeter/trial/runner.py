@@ -40,7 +40,8 @@ def run_one_trial(
     cpus: str | None = None,
 ) -> None:
     LOG.info('Start fuzzing in %s%s', run_dir, f' on CPUs {cpus}' if cpus else '')
-    layout, host_input_corpus_dir = prepare_live_workspace(run_dir=run_dir, cfg=config)
+    workspace_options = {} if docker_runtime.tmpfs_run_dir is None else {'tmpfs_run_dir': docker_runtime.tmpfs_run_dir}
+    layout, host_input_corpus_dir = prepare_live_workspace(run_dir=run_dir, cfg=config, **workspace_options)
     start_ts = int(time.time())
 
     with open_db(db_path) as db:
@@ -85,6 +86,7 @@ def run_one_trial(
         scheduler.register(trial)
     status: str | None = None
     started = False
+    stopped = False
     try:
         started = trial_container.start(stop_event=stop_event)
         if not started:
@@ -116,6 +118,7 @@ def run_one_trial(
             if started:
                 try:
                     trial_container.stop(log_proc=log_proc)
+                    stopped = True
                 except Exception as exc:
                     LOG.error('Failed to stop trial container for %s: %s', config.trial_key, exc)
 
@@ -125,4 +128,4 @@ def run_one_trial(
 
         finally:
             if scheduler is not None:
-                scheduler.unregister(config.trial_key)
+                scheduler.unregister(config.trial_key, completed=status == 'done' and stopped)

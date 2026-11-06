@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 
@@ -690,6 +691,61 @@ fuzz_targets:
             self.assertEqual(2, load('  cpus_per_trial: 2\n').settings.cpus_per_trial)
             with self.assertRaises(ValueError):
                 load('  cpus_per_trial: 0\n')
+
+    def test_tmpfs_workdir_validation_and_persistence(self) -> None:
+        """Keep disabled config unchanged and store the enabled campaign-wide path."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'plain', '')
+            _write_benchmark(root, 'jerryscript', 'jerry')
+
+            def load(run: str):
+                return _load_campaign_config(root, f'run:\n{run}fuzzers:\n  - plain\nfuzz_targets:\n  - jerryscript:jerry\n')
+
+            disabled = load('  time_seconds: 600\n')
+            disabled.write_run_config(root)
+            original = (root / 'benchmark_config.json').read_bytes()
+            self.assertIsNone(disabled.settings.tmpfs_workdir)
+            self.assertNotIn('tmpfs_workdir', disabled.cases[0].run_config)
+            explicit_null = load('  tmpfs_workdir: null\n')
+            explicit_null.write_run_config(root)
+            self.assertEqual(original, (root / 'benchmark_config.json').read_bytes())
+            self.assertEqual(disabled.cases[0].run_config, explicit_null.cases[0].run_config)
+            enabled = load('  tmpfs_workdir: /dev/shm/fuzzmeter\n')
+            self.assertEqual('/dev/shm/fuzzmeter', enabled.settings.tmpfs_workdir)
+            self.assertEqual('/dev/shm/fuzzmeter', enabled.cases[0].run_config['tmpfs_workdir'])
+            enabled.write_run_config(root)
+            stored = json.loads((root / 'benchmark_config.json').read_text())
+            self.assertEqual({'tmpfs_workdir': '/dev/shm/fuzzmeter'}, stored['run'])
+            self.assertEqual(read_run_config(root), ({'plain': ['plain']}, {'plain': 'plain'}))
+            for invalid in ('true', '123', '[]', '{}', 'relative/path', '\"\"'):
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'run.tmpfs_workdir'):
+                    load(f'  tmpfs_workdir: {invalid}\n')
+
+    def test_replay_trials_accept_archived_fuzz_directories(self) -> None:
+        """Keep the archive-adjacent path even when its former RAM symlink is broken."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            _write_fuzzer(root, 'plain', '')
+            _write_benchmark(root, 'jerryscript', 'jerry')
+            trial = root / 'trial'
+            trial.mkdir()
+            (trial / 'fuzz.tar.zst').write_bytes(b'archive')
+            source = trial / 'fuzz'
+            campaign = f'''fuzzers:
+  - id: plain
+    replay_trials:
+      jerryscript:jerry:
+        - {source}
+fuzz_targets:
+  - jerryscript:jerry
+'''
+            self.assertEqual((source,), _load_campaign_config(root, campaign).cases[0].replay_trials)
+            source.symlink_to(root / 'missing-ram-directory', target_is_directory=True)
+            self.assertEqual((source,), _load_campaign_config(root, campaign).cases[0].replay_trials)
+            (trial / 'fuzz.tar.zst').unlink()
+            with self.assertRaises(NotADirectoryError):
+                _load_campaign_config(root, campaign)
 
     def test_multi_target_benchmark_loads_requested_target(self) -> None:
         """Verify that multi-target benchmark configs resolve the requested target key."""

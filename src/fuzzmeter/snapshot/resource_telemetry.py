@@ -136,7 +136,7 @@ class ResourceTelemetryCollector:
     @staticmethod
     def _du_sk(path: Path) -> int | None:
         try:
-            result = subprocess.run(['du', '-sk', str(path)],
+            result = subprocess.run(['du', '-sk', str(path.resolve() if path.is_symlink() else path)],
                                     timeout=30, text=True, capture_output=True, check=True)
             return int((result.stdout or '').strip().split(maxsplit=1)[0])
         except (IndexError, ValueError, subprocess.SubprocessError) as exc:

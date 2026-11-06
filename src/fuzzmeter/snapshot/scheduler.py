@@ -16,7 +16,7 @@ import threading
 import time
 
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,6 +43,7 @@ class SnapshotData:
     render_heavy: bool
     trials: tuple[TrialInstance, ...]
     campaign_trials: tuple[TrialInstance, ...]
+    final_trials: tuple[TrialInstance, ...] = ()
 
 
 class SnapshotScheduler:
@@ -63,8 +64,10 @@ class SnapshotScheduler:
         total_trials: int = 0,
         trial_workers: int = 0,
         stop_event: threading.Event | None = None,
+        on_trial_finalized: Callable[[TrialInstance], None] | None = None,
     ) -> None:
         self.stop_event = stop_event
+        self.on_trial_finalized = on_trial_finalized
         self.db_path = Path(db_path)
         self.run_dir = Path(run_dir)
         self.run_id = run_id
@@ -81,6 +84,7 @@ class SnapshotScheduler:
         self._active: dict[str, TrialInstance] = {}
         self._campaign_trials: dict[str, TrialInstance] = {}
         self._next_periodic_ts: dict[str, int] = {}
+        self._completed: deque[tuple[TrialInstance, int]] = deque()
         self._stop = False
 
         self._lock = threading.Lock()
@@ -115,11 +119,14 @@ class SnapshotScheduler:
             else:
                 self._next_periodic_ts.pop(trial_key, None)
 
-    def unregister(self, trial_id: str) -> None:
-        '''Remove a trial from future snapshots.'''
+    def unregister(self, trial_id: str, *, completed: bool = False) -> None:
+        '''Remove a trial and queue its final snapshot after a successful stop.'''
         with self._lock:
-            self._active.pop(trial_id, None)
+            trial = self._active.pop(trial_id, None)
             self._next_periodic_ts.pop(trial_id, None)
+            if completed and trial is not None:
+                self._completed.append((trial, int(time.time())))
+        self._wake_event.set()
 
     def stop(self) -> None:
         '''Request the scheduler loop to stop after pending work.'''
@@ -161,28 +168,6 @@ class SnapshotScheduler:
             db_snapshot.mark_tick_failed(db, run_id=self.run_id, idx=tick_idx, error=error)
         db.commit()
 
-    def schedule_final_tick(self) -> None:
-        '''Queue one final snapshot for every trial in the campaign.'''
-        self.raise_if_failed()
-        trials = self._campaign_trial_snapshots()
-        if not trials:
-            return
-        db = DB.open(self.db_path)
-        try:
-            tick_idx = self._allocate_tick_idx(db)
-            ts = int(time.time())
-            db_snapshot.insert_tick(db, run_id=self.run_id, idx=tick_idx, ts=ts)
-            db.commit()
-            self._schedule_tick(
-                tick_idx=tick_idx,
-                ts=ts,
-                render_heavy=True,
-                trials=trials,
-                campaign_trials=trials,
-            )
-        finally:
-            db.close()
-
     def run_loop(self) -> None:
         '''Run the snapshot scheduler until the campaign ends or stop is requested.'''
         db = DB.open(self.db_path)
@@ -207,6 +192,7 @@ class SnapshotScheduler:
                         ts=ts,
                         trials=trials,
                     )
+                self._schedule_completed_ticks(db)
 
                 if self._stop:
                     break
@@ -347,6 +333,25 @@ class SnapshotScheduler:
             len(trials),
         )
 
+    def _schedule_completed_ticks(self, db: DB) -> None:
+        with self._lock:
+            completed = tuple(self._completed)
+            self._completed.clear()
+            campaign_trials = tuple(self._campaign_trials.values())
+        for trial, ts in completed:
+            tick_idx = self._allocate_tick_idx(db)
+            db_snapshot.insert_tick(db, run_id=self.run_id, idx=tick_idx, ts=ts)
+            self._resource_telemetry.collect(db=db, tick_idx=tick_idx, ts=ts, active_trials=[trial])
+            db.commit()
+            self._schedule_tick(
+                tick_idx=tick_idx,
+                ts=ts,
+                render_heavy=True,
+                trials=(trial,),
+                campaign_trials=campaign_trials,
+                final_trials=(trial,),
+            )
+
     def _process_tick(self, *, db: DB, items: Sequence[SnapshotData], replay_mode: bool) -> None:
         '''Measure the trial snapshots of the given ticks in one pass.
 
@@ -395,6 +400,10 @@ class SnapshotScheduler:
         db.commit()
         self._processed_ticks += len(items)
         self._update_scheduler_progress(ts=last.end_ts)
+        if not replay_mode and self.on_trial_finalized is not None:
+            for item in items:
+                for trial in item.final_trials:
+                    self.on_trial_finalized(trial)
 
     def _allocate_tick_idx(self, db: DB) -> int:
         with self._tick_seq_lock:
@@ -474,6 +483,7 @@ class SnapshotScheduler:
         render_heavy: bool,
         trials: tuple[TrialInstance, ...],
         campaign_trials: tuple[TrialInstance, ...],
+        final_trials: tuple[TrialInstance, ...] = (),
     ) -> None:
         self._tick_queue.put(
             SnapshotData(
@@ -482,6 +492,7 @@ class SnapshotScheduler:
                 render_heavy=render_heavy,
                 trials=trials,
                 campaign_trials=campaign_trials,
+                final_trials=final_trials,
             )
         )
         self._scheduled_ticks += 1

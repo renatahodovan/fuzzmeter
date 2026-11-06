@@ -12,11 +12,13 @@ from __future__ import annotations
 import logging
 import os
 import queue
+import subprocess
 import threading
 import time
 import uuid
 
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
 from typing import TypeVar
@@ -32,6 +34,7 @@ from ..trial.builder import plan_trials
 from ..trial.models import ReplayTrialConfig, TrialConfig
 from ..trial.replay import prepare_replay_trial
 from ..trial.runner import run_one_trial
+from ..trial.tmpfs import archive_fuzz_dir, archived_fuzz_dir, preflight
 from .cpus import physical_cores
 from .shutdown import RunShutdown, cleanup_containers
 
@@ -105,6 +108,15 @@ def run_experiment(
     if label is not None:
         timestamp = f'{timestamp}-{label}'
     run_dir = Path(out_root) / timestamp
+    if campaign_config.settings.tmpfs_workdir is not None:
+        trial_workers, _ = _live_resource_plan(
+            total_jobs=campaign_config.settings.parallel_jobs,
+            snapshot_jobs=campaign_config.settings.snapshot_jobs,
+        )
+        docker_runtime = replace(docker_runtime, tmpfs_run_dir=preflight(
+            Path(campaign_config.settings.tmpfs_workdir), run_dir, run_id,
+            trial_workers, campaign_config.settings.memory,
+        ))
     with RunShutdown(docker_runtime) as shutdown:
         run_dir.mkdir(parents=True)
 
@@ -202,9 +214,17 @@ def _run_live_experiment(
     )
     scheduler = None
     scheduler_thread = None
+    archive_executor = None
     if snap_jobs == 0:
         LOG.warning('Snapshot collection is disabled because parallel_jobs=1; only fuzzing trials will run')
     else:
+        if docker_runtime is not None and docker_runtime.tmpfs_run_dir is not None:
+            archive_executor = ThreadPoolExecutor(max_workers=snap_jobs, thread_name_prefix='tmpfs-archive')
+
+        def archive_completed_trial(trial):
+            assert archive_executor is not None
+            archive_executor.submit(archive_fuzz_dir, trial.layout.fuzz_dir, docker_runtime.measurement_cpus)
+
         scheduler = SnapshotScheduler(
             db_path=db_path,
             run_dir=run_dir,
@@ -218,6 +238,7 @@ def _run_live_experiment(
             total_trials=len(trial_configs),
             trial_workers=trial_workers,
             stop_event=stop_event,
+            on_trial_finalized=archive_completed_trial if archive_executor is not None else None,
         )
         scheduler_thread = threading.Thread(target=scheduler.run_loop, name='snapshot-scheduler')
     executor: ThreadPoolExecutor | None = None
@@ -269,7 +290,6 @@ def _run_live_experiment(
         _wait_for_futures(futures)
         if scheduler is not None:
             scheduler.raise_if_failed()
-            scheduler.schedule_final_tick()
     except (KeyboardInterrupt, SystemExit):
         interrupted = True
         LOG.warning('Interrupt received, stopping active trial containers...')
@@ -301,6 +321,33 @@ def _run_live_experiment(
                 LOG.error('Failed to stop snapshot scheduler: %s', exc)
         if scheduler_thread is not None:
             scheduler_thread.join()
+        if archive_executor is not None:
+            archive_executor.shutdown(wait=True)
+        if campaign_config.settings.tmpfs_workdir is not None:
+            assert docker_runtime.tmpfs_run_dir is not None
+            # Joining the scheduler and archive pool completes all final ticks and archives.
+            cleanup_containers(docker_runtime)
+            try:
+                running = subprocess.run(
+                    ['docker', 'ps', '-q', '--filter', f'label=fuzzmeter.run={run_id}'],
+                    capture_output=True, text=True, check=True, timeout=30,
+                ).stdout.strip()
+                if running:
+                    raise RuntimeError(f'Containers are still running: {running}')
+            except Exception as exc:
+                LOG.error('TMPFS DATA PRESERVED at %s: %s', docker_runtime.tmpfs_run_dir, exc)
+                raise RuntimeError('Cannot safely archive while container state is unknown') from exc
+            failed_archives = []
+            for cfg in trial_configs:
+                fuzz_dir = run_dir / 'trials' / cfg.trial_key / 'work'
+                if fuzz_dir.is_symlink() and not archive_fuzz_dir(fuzz_dir, docker_runtime.measurement_cpus):
+                    failed_archives.append(str(fuzz_dir))
+            try:
+                docker_runtime.tmpfs_run_dir.rmdir()
+            except OSError:
+                LOG.error('Preserved tmpfs run data at %s', docker_runtime.tmpfs_run_dir)
+            if failed_archives:
+                raise RuntimeError(f'Tmpfs archives failed: {failed_archives}; data remains at {docker_runtime.tmpfs_run_dir}')
 
     if scheduler is not None:
         try:
@@ -321,77 +368,88 @@ def _run_replay_experiment(
     docker_runtime: DockerRuntime,
     trial_configs: list[ReplayTrialConfig],
 ) -> Path:
-    prep_jobs = min(campaign_config.settings.parallel_jobs, len(trial_configs))
-    # No fuzzing competes with replay measurement, so it gets the whole budget.
-    snap_jobs = campaign_config.settings.parallel_jobs
-    LOG.info('Using replay prep_workers=%s snap_jobs=%s', prep_jobs, snap_jobs)
+    with ExitStack() as extracted:
+        if docker_runtime is not None and docker_runtime.tmpfs_run_dir is not None:
+            extracted.callback(docker_runtime.tmpfs_run_dir.rmdir)
+        sources = {}
+        for cfg in trial_configs:
+            if isinstance(cfg, ReplayTrialConfig) and not cfg.replay_dir.is_dir():
+                tmp_root = docker_runtime.tmpfs_run_dir or run_dir / 'tmp'
+                sources[cfg.trial_key] = {'source_dir': extracted.enter_context(
+                    archived_fuzz_dir(cfg.replay_dir, tmp_root),
+                )}
+        prep_jobs = min(campaign_config.settings.parallel_jobs, len(trial_configs))
+        # No fuzzing competes with replay measurement, so it gets the whole budget.
+        snap_jobs = campaign_config.settings.parallel_jobs
+        LOG.info('Using replay prep_workers=%s snap_jobs=%s', prep_jobs, snap_jobs)
 
-    try:
-        with ThreadPoolExecutor(max_workers=prep_jobs) as executor:
-            futures = [
-                executor.submit(
-                    prepare_replay_trial,
-                    db_path=db_path,
-                    docker_runtime=docker_runtime,
-                    run_dir=run_dir,
-                    run_id=run_id,
-                    cfg=cfg,
-                )
-                for cfg in trial_configs
-            ]
-            prepared_trials = _wait_for_futures(futures)
-
-        if not prepared_trials:
-            raise RuntimeError('Could not find any replayable artifacts.')
-    except (KeyboardInterrupt, SystemExit):
-        with open_db(db_path) as db:
-            db_trials.set_running_trial_statuses(db, run_id=run_id, status='interrupted')
-        raise
-    except Exception:
-        with open_db(db_path) as db:
-            db_trials.set_running_trial_statuses(db, run_id=run_id, status='failed_replay')
-        raise
-
-    scheduler = ReplaySnapshotScheduler(
-        db_path=db_path,
-        run_dir=run_dir,
-        run_id=run_id,
-        campaign_seconds=max(trial.end_ts - trial.start_ts for trial in prepared_trials),
-        every_seconds=campaign_config.settings.snapshot_every_seconds,
-        coverage_export_every=campaign_config.settings.snapshot_export_every_ticks,
-        docker_runtime=docker_runtime,
-        jobs=snap_jobs,
-    )
-
-    for prepared in prepared_trials:
-        scheduler.register(prepared)
-
-    status: str = 'done'
-    try:
-        scheduler.run_loop()
-    except (KeyboardInterrupt, SystemExit):
-        scheduler.stop()
-        status = 'interrupted'
-        raise
-    except Exception:
-        status = 'failed_replay'
-        raise
-    finally:
         try:
-            with open_db(db_path) as db:
-                for prepared in prepared_trials:
-                    db_trials.set_trial_status(
-                        db,
-                        trial_id=prepared.db_id,
-                        status=status,
-                        ended_ts=prepared.end_ts,
+            with ThreadPoolExecutor(max_workers=prep_jobs) as executor:
+                futures = [
+                    executor.submit(
+                        prepare_replay_trial,
+                        db_path=db_path,
+                        docker_runtime=docker_runtime,
+                        run_dir=run_dir,
+                        run_id=run_id,
+                        cfg=cfg,
+                        **sources.get(cfg.trial_key, {}),
                     )
-        finally:
-            for prepared in prepared_trials:
-                scheduler.unregister(prepared.config.trial_key)
-            cleanup_containers(docker_runtime)
+                    for cfg in trial_configs
+                ]
+                prepared_trials = _wait_for_futures(futures)
 
-    return run_dir
+            if not prepared_trials:
+                raise RuntimeError('Could not find any replayable artifacts.')
+        except (KeyboardInterrupt, SystemExit):
+            with open_db(db_path) as db:
+                db_trials.set_running_trial_statuses(db, run_id=run_id, status='interrupted')
+            raise
+        except Exception:
+            with open_db(db_path) as db:
+                db_trials.set_running_trial_statuses(db, run_id=run_id, status='failed_replay')
+            raise
+
+        scheduler = ReplaySnapshotScheduler(
+            db_path=db_path,
+            run_dir=run_dir,
+            run_id=run_id,
+            campaign_seconds=max(trial.end_ts - trial.start_ts for trial in prepared_trials),
+            every_seconds=campaign_config.settings.snapshot_every_seconds,
+            coverage_export_every=campaign_config.settings.snapshot_export_every_ticks,
+            docker_runtime=docker_runtime,
+            jobs=snap_jobs,
+        )
+
+        for prepared in prepared_trials:
+            scheduler.register(prepared)
+
+        status: str = 'done'
+        try:
+            scheduler.run_loop()
+        except (KeyboardInterrupt, SystemExit):
+            scheduler.stop()
+            status = 'interrupted'
+            raise
+        except Exception:
+            status = 'failed_replay'
+            raise
+        finally:
+            try:
+                with open_db(db_path) as db:
+                    for prepared in prepared_trials:
+                        db_trials.set_trial_status(
+                            db,
+                            trial_id=prepared.db_id,
+                            status=status,
+                            ended_ts=prepared.end_ts,
+                        )
+            finally:
+                for prepared in prepared_trials:
+                    scheduler.unregister(prepared.config.trial_key)
+                cleanup_containers(docker_runtime)
+
+        return run_dir
 
 
 def _wait_for_futures(futures: list[Future[_T]]) -> list[_T]:

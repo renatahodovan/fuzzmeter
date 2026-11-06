@@ -114,6 +114,8 @@ def main() -> None:
             *(['--cpuset-cpus', os.environ['FM_MEASUREMENT_CPUS']] if os.environ.get('FM_MEASUREMENT_CPUS') else []),
             '-v',
             f'{mount_root}:/data',
+            *(['-v', f'{os.environ["FM_TMPFS_RUN_DIR"]}:{os.environ["FM_TMPFS_RUN_DIR"]}:ro']
+              if os.environ.get('FM_TMPFS_RUN_DIR') else []),
             runner_image,
             decode_bin,
             '-o',

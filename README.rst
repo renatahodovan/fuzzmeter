@@ -239,7 +239,30 @@ The most important campaign fields are:
        tick. ``0`` does it only on the final tick. In between, the previous
        ones are kept; per-trial coverage is measured on every tick.
    * - ``run.memory`` and ``run.memory_swap``
-     - Optional Docker memory limits.
+     - Optional Docker memory limits. With ``run.tmpfs_workdir``, the trial's
+       queue, crashes and other tmpfs files also count towards ``run.memory``
+       as shared memory (shmem); size this limit for both the fuzzer and its
+       full working state.
+   * - ``run.tmpfs_workdir``
+     - Optional absolute host path, for example ``/dev/shm/fuzzmeter``.
+       Missing or ``null`` preserves the normal disk layout. When enabled,
+       every trial's ``work`` directory links to
+       ``<tmpfs_workdir>/<run_id>/<trial_key>/fuzz``. Linux requires tmpfs or
+       ramfs, and the host must provide ``tar`` and ``zstd``. Logs and
+       snapshots remain on disk. Docker Desktop on macOS cannot access a
+       host tmpfs; use a Linux Docker host.
+
+       After each trial stops and its final snapshot, coverage, crash replay,
+       combined merge and telemetry finish, FuzzMeter writes and verifies
+       ``fuzz.tar.zst`` beside that trial's former ``work`` directory, then
+       removes its RAM data. Archiving uses a bounded pool on measurement CPUs
+       when assigned, with reduced CPU/I/O priority. A failed archive leaves
+       the RAM directory intact and logs its path. The run-end cleanup retries
+       remaining trials. Existing run-specific RAM directories cause startup
+       to fail; inspect and recover them manually.
+       ``replay_trials`` accepts archived trial fuzz paths and extracts them
+       temporarily. Linux cgroup ``memory.stat`` exposes the charged ``shmem``;
+       verify this on the deployment host when choosing the memory limit.
    * - ``run.cpus_per_trial``
      - Pin every trial container to this many physical cores of its own
        (Linux hosts only). A trial gets one logical CPU of each of its cores,

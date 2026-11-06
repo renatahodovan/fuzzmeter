@@ -24,9 +24,15 @@ from .models import TrialConfig, TrialLayout
 LOG = logging.getLogger(__name__)
 
 
-def prepare_live_workspace(*, run_dir: Path, cfg: TrialConfig) -> tuple[TrialLayout, Path]:
+def prepare_live_workspace(*, run_dir: Path, cfg: TrialConfig, tmpfs_run_dir: Path | None = None) -> tuple[TrialLayout, Path]:
     '''Prepare live trial directories and resolve the seed corpus root.'''
-    layout = TrialLayout.from_config(trial_dir=run_dir / 'trials' / cfg.trial_key, cfg=cfg)
+    trial_dir = run_dir / 'trials' / cfg.trial_key
+    layout = TrialLayout.from_config(trial_dir=trial_dir, cfg=cfg)
+    if tmpfs_run_dir is not None:
+        live_dir = tmpfs_run_dir / cfg.trial_key / 'fuzz'
+        live_dir.mkdir(parents=True)
+        trial_dir.mkdir(parents=True, exist_ok=True)
+        layout.fuzz_dir.symlink_to(live_dir, target_is_directory=True)
     for path in (layout.trial_dir, layout.snapshots_dir, layout.logs_dir, layout.fuzz_dir,
                  *layout.corpus_dirs, *layout.crashes_dirs, *layout.hangs_dirs):
         path.mkdir(parents=True, exist_ok=True)

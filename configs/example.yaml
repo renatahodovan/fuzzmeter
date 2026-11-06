@@ -1,0 +1,17 @@
+fuzzers:
+  - aflplusplus
+  - libfuzzer
+fuzz_targets:
+  - jerryscript:jerry
+run:
+  time_seconds: 300
+  repetitions: 1
+  parallel_jobs: 3
+  memory: 4g
+  # Linux only: keep all trial fuzz output in RAM, then save verified archives.
+  # The memory limit includes tmpfs files as well as the fuzzer process.
+  # Reserve RAM for all retained trial output until final campaign measurement.
+  # tmpfs_workdir: /dev/shm/fuzzmeter
+  snapshot:
+    every_seconds: 60
+    jobs: 1
