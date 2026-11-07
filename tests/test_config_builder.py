@@ -817,6 +817,50 @@ fuzz_targets:
 
         self.assertEqual({'env': {'MODE': 'file'}}, config.cases[0].build_config)
 
+    def test_fuzz_target_override_applies_once_to_a_campaign_entry_named_like_its_fuzzer(self) -> None:
+        """Verify that a campaign entry reusing its fuzzer's id gets the fuzz target override once, below its own."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'plain', 'runtime:\n  args:\n    - -base\n')
+            _write_multi_benchmark(
+                root,
+                'jerryscript',
+                {
+                    'jerry': {
+                        'input_mode': 'in_process',
+                        'fuzzers': {'plain': {'build': {'env': {'MODE': 'target'}}, 'runtime': {'args': ['-target']}}},
+                    },
+                },
+            )
+
+            config = _load_campaign_config(
+                root,
+                '''
+fuzzers:
+  - id: plain
+    build:
+      env:
+        MODE: campaign
+    runtime:
+      args:
+        - -campaign
+  - id: plain_variant
+    parent: plain
+    build:
+      env:
+        MODE: campaign
+    runtime:
+      args:
+        - -campaign
+fuzz_targets:
+  - jerryscript:jerry
+''',
+            )
+
+        for case in config.cases:
+            self.assertEqual({'env': {'MODE': 'campaign'}}, case.build_config, case.fuzzer.id)
+            self.assertEqual(['-base', '-target', '-campaign'], case.run_config['args'], case.fuzzer.id)
+
     def test_multi_target_benchmark_rejects_missing_requested_target(self) -> None:
         """Verify that missing multi-target entries produce a clear error."""
         with tempfile.TemporaryDirectory() as tmp_dir:

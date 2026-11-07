@@ -387,10 +387,10 @@ def _build_campaign_case(
 ) -> CampaignCase:
     build_config: dict[str, Any] = {}
     run_config: dict[str, Any] = {}
-    fuzzer_overrides = fuzz_target.fuzzer_overrides
+    fuzzer_overrides = dict(fuzz_target.fuzzer_overrides)
 
     for parent_fuzzer in reversed([fuzzer, *fuzzer.parents]):
-        fuzz_target_override = fuzzer_overrides.get(parent_fuzzer.id) or {}
+        fuzz_target_override = fuzzer_overrides.pop(parent_fuzzer.id, None) or {}
 
         build_config = _merge(build_config, parent_fuzzer.build_config)
         build_config = _merge(build_config, fuzz_target_override.get('build') or {})
