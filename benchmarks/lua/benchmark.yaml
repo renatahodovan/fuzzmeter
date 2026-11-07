@@ -19,6 +19,10 @@ fuzz_targets:
               - grammarinator/LuaParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
             GRAMMARINATOR_CONFIG: grammarinator/LuaConfig.hpp
+        runtime:
+          env:
+            GRAFL_MAX_DEPTH: 40
+            GRAFL_MAX_TOKENS: 333
       libfuzzer_grammarinator:
         build:
           env:
@@ -33,6 +37,11 @@ fuzz_targets:
               - grammarinator/LuaParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
             GRAMMARINATOR_CONFIG: grammarinator/LuaConfig.hpp
+        runtime:
+          args:
+            - -ignore_remaining_args=1
+            - -max_depth=40
+            - -max_tokens=333
       grammarinator:
         build:
           env:
@@ -47,6 +56,10 @@ fuzz_targets:
               - grammarinator/LuaParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
             GRAMMARINATOR_CONFIG: grammarinator/LuaConfig.hpp
+        runtime:
+          args:
+            - --max-depth=40
+            - --max-tokens=333
       grammar_mutator:
         build:
           env:
