@@ -171,7 +171,8 @@ export function buildCoverageSeries(fuzzers, metric, mode) {
       ? pctValue(baseline[`cov_${metric}_covered`], baseline[`cov_${metric}_total`])
       : finiteOrNull(baseline[`cov_${metric}_covered`]);
     return {
-      label: fuzzer.fuzzer,
+      id: fuzzer.fuzzer,
+      label: fuzzer.display_name || fuzzer.fuzzer,
       color: fuzzerColor(fuzzer.fuzzer),
       baselineY,
       points: (fuzzer.curve || [])
@@ -198,7 +199,8 @@ export function buildCurveSeries(fuzzers, baseKey) {
   const highKey = `${baseKey}_max`;
   return (fuzzers || []).map((fuzzer) => {
     return {
-      label: fuzzer.fuzzer,
+      id: fuzzer.fuzzer,
+      label: fuzzer.display_name || fuzzer.fuzzer,
       color: fuzzerColor(fuzzer.fuzzer),
       points: (fuzzer.curve || [])
         .map((point) => ({

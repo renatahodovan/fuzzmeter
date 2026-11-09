@@ -29,7 +29,7 @@ from fuzzmeter.reporting.provenance import attach_measurement_provenance
 from fuzzmeter.web.services.report_service import load_report_payload
 from tests.support.dbs import agg_snapshot_row, reporting_run_db
 
-PAYLOAD_HASH = 'daab69cb95c68e9e57887688389739182283776108c31e537dc41da5fc676d19'
+PAYLOAD_HASH = '52131fcb784ccb017f34d269ac96d83e4fdaf13b092d6d37f6df3e57051d6499'
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _BUNDLE_SMOKE_SCRIPT = r'''
 import fs from 'node:fs';
@@ -127,6 +127,23 @@ if (errors.length) {
 
 class ReportingPayloadTest(unittest.TestCase):
     """Verify full report payload stability for a deterministic run fixture."""
+
+    def test_display_names_survive_report_build_without_changing_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            reporting_run_db(run_dir)
+            fallback = build_payload(run_dir, run_id='run')['targets'][0]
+            (run_dir / 'benchmark_config.json').write_text(json.dumps({
+                'version': 1,
+                'fuzzers': {'fz': {'display_name': 'My fuzzer'}},
+                'targets': {'bench:target': 'My target'},
+            }), encoding='utf-8')
+            named = build_payload(run_dir, run_id='run')['targets'][0]
+
+        self.assertEqual(('bench:target', 'bench:target'), (fallback['key'], fallback['display_name']))
+        self.assertEqual(('fz', 'fz'), (fallback['fuzzers'][0]['fuzzer'], fallback['fuzzers'][0]['display_name']))
+        self.assertEqual(('bench:target', 'My target'), (named['key'], named['display_name']))
+        self.assertEqual(('fz', 'My fuzzer'), (named['fuzzers'][0]['fuzzer'], named['fuzzers'][0]['display_name']))
 
     def test_payload_import_does_not_load_execution_pipelines(self) -> None:
         subprocess.run(

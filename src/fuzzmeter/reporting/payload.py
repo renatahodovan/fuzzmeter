@@ -10,12 +10,14 @@
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from ..config.models import RUN_CONFIG_FILE, RUN_CONFIG_VERSION
 from ..db.snapshot import AggSnapshotRow, CoverageSummary
 from ..paths import resolve_run_fuzzer_dirs
 from .analyzers import bug_analysis, coverage_curves, target_matrices, trial_analysis
@@ -68,6 +70,13 @@ class _PayloadBuilder:
         self.run_id = self._data.run_id
         self._coverage_data = CoverageData(run_dir)
         self._fuzzer_dirs = resolve_run_fuzzer_dirs(run_dir)
+        try:
+            saved_config = json.loads((run_dir / RUN_CONFIG_FILE).read_text(encoding='utf-8'))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            saved_config = {}
+        if not isinstance(saved_config, dict) or saved_config.get('version') != RUN_CONFIG_VERSION:
+            saved_config = {}
+        self._display_config = saved_config
 
     def build(self) -> dict[str, Any]:
         '''Build the complete report payload.'''
@@ -84,6 +93,17 @@ class _PayloadBuilder:
         targets = self.collect_target_view(trials, timeseries, bugs)
         LOG.info('Collect uniqueness matrices')
         targets = self.create_matrices(targets, trials)
+        saved_fuzzers = self._display_config.get('fuzzers') or {}
+        saved_targets = self._display_config.get('targets') or {}
+        if not isinstance(saved_fuzzers, dict):
+            saved_fuzzers = {}
+        if not isinstance(saved_targets, dict):
+            saved_targets = {}
+        for target in targets:
+            target['display_name'] = saved_targets.get(target['key']) or target['key']
+            for fuzzer in target.get('fuzzers') or []:
+                saved = saved_fuzzers.get(fuzzer['fuzzer']) or {}
+                fuzzer['display_name'] = (saved.get('display_name') if isinstance(saved, dict) else None) or fuzzer['fuzzer']
         measurement_provenance = attach_measurement_provenance(
             targets=targets,
             agg_snapshots=self._data.latest_agg_snapshots,

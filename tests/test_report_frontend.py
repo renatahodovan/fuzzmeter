@@ -84,6 +84,38 @@ CANVAS_HARNESS = r'''
 class ReportFrontendTest(unittest.TestCase):
     """Verify browser-side summary and ranking derivation."""
 
+    def test_display_names_do_not_replace_chart_or_matrix_ids(self) -> None:
+        script = r'''
+            import assert from 'node:assert/strict';
+            import { buildCurveSeries } from './src/fuzzmeter/web/static/report/report-data.js';
+            import { buildCsv, renderMatrixTable } from './src/fuzzmeter/web/static/report/charts.js';
+
+            const series = buildCurveSeries([{
+              fuzzer: 'afl_variant', display_name: 'AFL variant',
+              curve: [{ elapsed_s: 60, execs_done_median: 100 }],
+            }], 'execs_done');
+            assert.equal(series[0].id, 'afl_variant');
+            assert.equal(series[0].label, 'AFL variant');
+            assert.equal(buildCsv([{ key: 'fuzzer' }, { key: 'fuzzer_label' }], [
+              { fuzzer: series[0].id, fuzzer_label: series[0].label },
+            ]), 'fuzzer,fuzzer_label\r\nafl_variant,AFL variant\r\n');
+
+            function node() {
+              return { children: [], dataset: {}, textContent: '', style: { cssText: '' },
+                appendChild(child) { this.children.push(child); return child; } };
+            }
+            globalThis.document = { createElement: node };
+            const host = node();
+            renderMatrixTable(host, { fuzzers: ['afl_variant'], matrix: [[0]] }, {
+              labelForFuzzer: (id) => id === 'afl_variant' ? 'AFL variant' : id,
+            });
+            const row = host.children[0].children[1].children[0];
+            assert.equal(row.dataset.fuzzerId, 'afl_variant');
+            assert.equal(row.dataset.fuzzerLabel, 'AFL variant');
+            assert.equal(row.children[0].textContent, 'AFL variant');
+        '''
+        subprocess.run(['node', '--no-warnings', '--input-type=module', '-e', script], cwd=REPO_ROOT, check=True)
+
     def test_javascript_shared_constants_match_python_sources(self) -> None:
         report_data = (
             REPO_ROOT / 'src' / 'fuzzmeter' / 'web' / 'static' / 'report' / 'report-data.js'

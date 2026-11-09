@@ -9,15 +9,17 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from ...config.models import RUN_CONFIG_FILE, RUN_CONFIG_VERSION
 from ...db.report_views import ReportingDB
 from .file_service import require_run_dir
 
@@ -38,6 +40,8 @@ class RunConfig:
 
     fuzzers: list[str] = field(default_factory=list)
     targets: list[str] = field(default_factory=list)
+    fuzzer_ids: list[str] = field(default_factory=list)
+    target_ids: list[str] = field(default_factory=list)
     policy: RunPolicy = field(default_factory=RunPolicy)
 
 
@@ -82,13 +86,17 @@ def parse_config(config_src: str | None) -> RunConfig:
     if not isinstance(data, dict):
         return RunConfig()
 
-    fuzzers = [_fuzzer_name(item) for item in data.get('fuzzers', [])]
-    targets = [str(item) for item in data.get('targets', []) if str(item).strip()]
+    fuzzer_ids = [_fuzzer_name(item) for item in data.get('fuzzers', [])]
+    fuzzers = [str(item.get('display_name') or _fuzzer_name(item)) if isinstance(item, dict) else str(item)
+               for item in data.get('fuzzers', [])]
+    targets = [str(item) for item in data.get('fuzz_targets', data.get('targets', [])) if str(item).strip()]
     run_cfg = data.get('run') or {}
     snapshot_cfg = run_cfg.get('snapshot') or {}
     return RunConfig(
         fuzzers=[name for name in fuzzers if name],
         targets=targets,
+        fuzzer_ids=[name for name in fuzzer_ids if name],
+        target_ids=targets,
         policy=RunPolicy(
             time_seconds=int(run_cfg.get('time_seconds', 0) or 0),
             repetitions=int(run_cfg.get('repetitions', 0) or 0),
@@ -148,7 +156,7 @@ def _fuzzer_name(item: Any) -> str | None:
     if isinstance(item, str):
         return item
     if isinstance(item, dict):
-        return str(item.get('fuzzer') or item.get('name') or item.get('parent') or '').strip() or None
+        return str(item.get('id') or item.get('fuzzer') or item.get('name') or item.get('parent') or '').strip() or None
     return None
 
 
@@ -209,6 +217,17 @@ def _list_run_entry(run_dir: Path) -> RunEntry:
                 run_id = inferred_run_id
         except Exception as exc:
             error = str(exc)
+    try:
+        saved = json.loads((run_dir / RUN_CONFIG_FILE).read_text(encoding='utf-8'))
+        if isinstance(saved, dict) and saved.get('version') == RUN_CONFIG_VERSION:
+            names = saved.get('targets') or {}
+            if not isinstance(names, dict):
+                names = {}
+            config = summary.config
+            summary = replace(summary, config=replace(config,
+                targets=[names.get(target, target) for target in config.target_ids]))
+    except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
+        pass
     return RunEntry(
         run_id=run_id,
         directory_name=directory_name,

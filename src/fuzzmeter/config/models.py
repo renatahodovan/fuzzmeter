@@ -28,6 +28,7 @@ class Fuzzer:
     id: str
     name: str
     src_dir: Path
+    display_name: str | None = None
 
     parent: Fuzzer | None = None
     allowed_fuzz_targets: tuple[str, ...] | None = None
@@ -123,6 +124,7 @@ class FuzzTarget:
     benchmark: Benchmark
     fuzz_target: str
     input_mode: str
+    display_name: str | None = None
     fuzzer_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
     target_timeout_s: float = 1.0
     build_compile_jobs: int | None = None
@@ -212,10 +214,13 @@ class CampaignConfig:
             case.fuzzer.id: {
                 'base': case.fuzzer.parent.name if case.fuzzer.parent else case.fuzzer.id,
                 'reporting_candidates': list(case.fuzzer.reporting_candidates),
+                'display_name': case.fuzzer.display_name or case.fuzzer.id,
             }
             for case in self.cases
         }
-        data: dict[str, Any] = {'version': RUN_CONFIG_VERSION, 'fuzzers': fuzzers}
+        targets = {case.fuzz_target.spec: case.fuzz_target.display_name or case.fuzz_target.spec
+                   for case in self.cases}
+        data: dict[str, Any] = {'version': RUN_CONFIG_VERSION, 'fuzzers': fuzzers, 'targets': targets}
         if self.settings.tmpfs_workdir is not None:
             data['run'] = {'tmpfs_workdir': self.settings.tmpfs_workdir}
         (Path(run_dir) / RUN_CONFIG_FILE).write_text(

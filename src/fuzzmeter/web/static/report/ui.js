@@ -101,8 +101,8 @@ export function createConfigLink(fuzzer) {
 export function createFuzzerNameButton(fuzzer) {
   const runtimePayload = configPayload(fuzzer.versions);
   const sourcePayload = metadataPayload(fuzzer);
-  if (!runtimePayload && !sourcePayload) return el('div', null, fuzzer.fuzzer);
-  const button = el('button', 'link-btn fuzzer-name-btn', fuzzer.fuzzer);
+  if (!runtimePayload && !sourcePayload) return el('div', null, fuzzer.display_name || fuzzer.fuzzer);
+  const button = el('button', 'link-btn fuzzer-name-btn', fuzzer.display_name || fuzzer.fuzzer);
   button.type = 'button';
   button.addEventListener('click', () => openConfigModal(fuzzer));
   return button;
@@ -117,7 +117,10 @@ export function applySearch() {
     }
     const matches =
       String(section.target.key || '').toLowerCase().includes(query) ||
-      (section.target.fuzzers || []).some((fuzzer) => String(fuzzer.fuzzer || '').toLowerCase().includes(query));
+      String(section.target.display_name || '').toLowerCase().includes(query) ||
+      (section.target.fuzzers || []).some((fuzzer) =>
+        String(fuzzer.fuzzer || '').toLowerCase().includes(query)
+        || String(fuzzer.display_name || '').toLowerCase().includes(query));
     section.el.style.display = matches ? '' : 'none';
   });
 }

@@ -115,9 +115,34 @@ def _merge_measurement(
         target = copy.deepcopy(source_target)
         target['fuzzers'] = []
         payload['targets'].append(target)
+    elif target.get('display_name') != source_target.get('display_name'):
+        warning = (f"Target {target['key']} has different display names in selected runs; "
+                   f"using {target.get('display_name') or target['key']!r}.")
+        warnings = target.setdefault('display_name_warnings', [])
+        if warning not in warnings:
+            warnings.append(warning)
 
     entry = copy.deepcopy(source_fuzzer)
     _mark_origin(entry, selection, measurement, display_fuzzer)
+    source_name = source_fuzzer.get('display_name') or measurement.key.fuzzer
+    earlier = next((item for item in target['fuzzers']
+                    if item.get('source_fuzzer') == measurement.key.fuzzer), None)
+    if earlier and not selection.display_fuzzer and earlier.get('source_display_name') != source_name:
+        warning = (f"Fuzzer {measurement.key.fuzzer} has different display names in selected runs; "
+                   f"using {earlier['source_display_name']!r}.")
+        warnings = target.setdefault('display_name_warnings', [])
+        if warning not in warnings:
+            warnings.append(warning)
+        source_name = earlier['source_display_name']
+    entry['source_display_name'] = source_name
+    name = selection.display_fuzzer or source_name
+    used = {item['display_name'] for item in target['fuzzers']}
+    if name in used:
+        index = 2
+        while f'{name} #{index}' in used:
+            index += 1
+        name = f'{name} #{index}'
+    entry['display_name'] = name
     target.setdefault('fuzzers', []).append(entry)
     _append_source(payload, selection, measurement, display_fuzzer)
     return True

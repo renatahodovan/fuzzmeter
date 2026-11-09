@@ -209,6 +209,9 @@ The most important campaign fields are:
        ``fuzzers/<name>/run/run.yaml``. A mapping defines a fuzzer variant and
        must carry an ``id``; ``parent`` names the fuzzer it derives from, and
        defaults to the ``id`` itself.
+       An optional ``display_name`` changes its name in reports and the run
+       list. It belongs to this campaign entry and is not inherited from
+       ``parent``; the ``id`` still controls builds, caches and stored data.
    * - ``fuzz_targets``
      - Fuzz target specifications in ``benchmark:fuzz_target`` form. The
        benchmark definition in ``benchmarks/<benchmark>/benchmark.yaml`` can
@@ -289,6 +292,7 @@ that change::
       - libfuzzer
       - id: libfuzzer_shallow
         parent: libfuzzer
+        display_name: libFuzzer (shallow)
         runtime:
           args:
             - -mutate_depth=5
@@ -305,6 +309,7 @@ should be used for that target. Benchmark files define their fuzz targets in a
     benchmark: jerryscript
     fuzz_targets:
       jerry:
+        display_name: JavaScript parser
         input_mode: in_process
         timeout_s: 1
         fuzzers:
@@ -312,6 +317,12 @@ should be used for that target. Benchmark files define their fuzz targets in a
             build:
               env:
                 GRAMMARINATOR_RULE: program
+
+The target ``display_name`` is defined once per fuzz target in the benchmark
+file. It is only a report label; campaign ``fuzz_targets`` entries still use
+``benchmark:fuzz_target`` identifiers. Without a display name, reports show
+the identifier. The run-level ``--label`` option names the run directory and
+is independent of fuzzer and target display names.
 
 Campaign files refer to fuzz targets as ``benchmark:fuzz_target``.
 

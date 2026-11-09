@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -67,6 +68,29 @@ class WebFileServiceTest(unittest.TestCase):
 
 
 class WebRunsServiceTest(unittest.TestCase):
+    def test_run_list_uses_saved_fuzzer_and_target_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            run_dir = Path(tmp_dir) / 'run'
+            run_dir.mkdir()
+            config_src = '''
+fuzzers:
+  - id: afl_variant
+    parent: afl
+    display_name: AFL variant
+fuzz_targets:
+  - bench:target
+'''
+            run_listing_db(run_dir, run_id='run', created_ts=1, config_src=config_src)
+            (run_dir / 'benchmark_config.json').write_text(json.dumps({
+                'version': 1, 'targets': {'bench:target': 'Parser target'},
+            }), encoding='utf-8')
+            entry = list_runs([run_dir])[0]
+
+        self.assertEqual(['AFL variant'], entry.summary.config.fuzzers)
+        self.assertEqual(['afl_variant'], entry.summary.config.fuzzer_ids)
+        self.assertEqual(['Parser target'], entry.summary.config.targets)
+        self.assertEqual(['bench:target'], entry.summary.config.target_ids)
+
     def test_empty_run_directories_list_no_runs(self) -> None:
         self.assertEqual([], list_runs([]))
 

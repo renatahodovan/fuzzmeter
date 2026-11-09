@@ -170,6 +170,7 @@ function xTicks(min, max, options = {}) {
 
 function normalizeSeries(series = []) {
   return series.map((entry, index) => ({
+    id: entry.id || entry.fuzzer || entry.label,
     baselineY: isFiniteNumber(entry.baselineY) ? Number(entry.baselineY) : null,
     color: colorFor(entry, index),
     label: labelFor(entry, index),
@@ -189,6 +190,7 @@ function normalizeSeries(series = []) {
 
 function normalizeRows(rows = []) {
   return rows.map((row, index) => ({
+    id: row.id || row.fuzzer || row.label,
     color: colorFor(row, index),
     hi: isFiniteNumber(row.hi) ? Number(row.hi) : null,
     label: labelFor(row, index),
@@ -201,6 +203,7 @@ function normalizeGroups(groups = []) {
   return groups.map((group, groupIndex) => ({
     label: labelFor(group, groupIndex),
     segments: (group.segments || []).map((segment, segmentIndex) => ({
+      id: segment.id || segment.fuzzer || segment.label,
       color: colorFor(segment, segmentIndex),
       label: labelFor(segment, segmentIndex),
       value: number(segment.value),
@@ -210,6 +213,7 @@ function normalizeGroups(groups = []) {
 
 function normalizeDistributions(rows = []) {
   return rows.map((row, index) => ({
+    id: row.id || row.fuzzer || row.label,
     color: colorFor(row, index),
     label: labelFor(row, index),
     values: cleanFloats(row.values).sort((left, right) => left - right),
@@ -1170,7 +1174,7 @@ function renderCanvasChart(canvas, rawSpec = {}) {
   if (spec.kind === 'heatmap') {
     canvas._chartPayload = drawHeatmap(prepared, spec);
     installHeatmapTooltip(canvas);
-    return { kind: 'heatmap' };
+    return { kind: 'heatmap', series: spec.series };
   }
   const frame = makeFrame(canvas, spec);
   if (frame.plotWidth <= 0 || frame.plotHeight <= 0) {
@@ -1426,6 +1430,21 @@ function canvasWithBackground(canvas, background = EXPORT_BACKGROUND) {
 async function exportCanvas(canvas, fileName, format, handle = null) {
   if (!canvas) return false;
   const sourceCanvas = handle?.surface || canvas;
+  if (format === 'csv') {
+    const payload = handle?.payload || {};
+    const rows = payload.series?.flatMap((series) => series.points.map((point) => ({
+      fuzzer: series.id, fuzzer_label: series.label, x: point.x, y: point.y,
+      lo: point.lo, hi: point.hi,
+    }))) || payload.rows?.flatMap((row) => (row.values || [row.value]).map((value) => ({
+      fuzzer: row.id, fuzzer_label: row.label, y: value,
+    }))) || payload.groups?.flatMap((group) => group.segments.map((segment) => ({
+      fuzzer: segment.id, fuzzer_label: segment.label, x: group.label, y: segment.value,
+    }))) || [];
+    downloadBlob(new Blob([buildCsv(
+      ['fuzzer', 'fuzzer_label', 'x', 'y', 'lo', 'hi'].map((key) => ({ key })), rows,
+    )], { type: 'text/csv' }), `${fileName || 'chart'}.csv`);
+    return true;
+  }
   if (format === 'latex') {
     const latex = buildLatex(handle?.payload);
     if (!latex) return false;
@@ -1574,7 +1593,30 @@ export function buildCsv(columns, rows) {
     .map((line) => line.join(',')).join('\r\n') + '\r\n';
 }
 
+function buildTableCsv(element) {
+  const table = element.matches?.('table') ? element : element.querySelector?.('table');
+  if (!table) return '';
+  const headings = Array.from(table.querySelectorAll('thead th')).map((cell) => cell.textContent.trim());
+  const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
+  const withFuzzer = bodyRows.some((tr) => tr.dataset?.fuzzerId);
+  const columns = [
+    ...(withFuzzer ? [{ key: 'fuzzer' }, { key: 'fuzzer_label' }] : []),
+    ...headings.map((label, index) => ({ key: label || `column_${index + 1}` })),
+  ];
+  const rows = bodyRows.map((tr) => {
+    const cells = Array.from(tr.children).map((cell) => cell.textContent.trim());
+    const row = { fuzzer: tr.dataset?.fuzzerId || '', fuzzer_label: tr.dataset?.fuzzerLabel || '' };
+    headings.forEach((label, index) => { row[label || `column_${index + 1}`] = cells[index] || ''; });
+    return row;
+  });
+  return buildCsv(columns, rows);
+}
+
 async function exportElement(element, fileName, format) {
+  if (format === 'csv') {
+    downloadBlob(new Blob([buildTableCsv(element)], { type: 'text/csv' }), `${fileName || 'table'}.csv`);
+    return true;
+  }
   if (format === 'latex') {
     const latex = buildTableLatex(element);
     if (latex) {
@@ -1624,7 +1666,8 @@ function installExportMenu(triggerButton, onSelect, formats = EXPORT_FORMATS) {
  * Attach an export menu to an arbitrary table-like element.
  */
 export function installElementExportMenu(triggerButton, element, fileName) {
-  installExportMenu(triggerButton, (format) => exportElement(element, typeof fileName === 'function' ? fileName() : fileName, format));
+  installExportMenu(triggerButton, (format) => exportElement(element, typeof fileName === 'function' ? fileName() : fileName, format),
+    [...EXPORT_FORMATS, ['csv', 'Csv']]);
 }
 
 /**
@@ -1675,7 +1718,8 @@ export function makeCanvasCard({ title, subtitle = '', withLegend = false, expor
   subtitleEl.textContent = subtitle;
   legend.hidden = !withLegend;
   let currentExportName = exportName;
-  installExportMenu(part(card, 'download'), (format) => exportCanvas(canvas, currentExportName, format, exportHandle));
+  installExportMenu(part(card, 'download'), (format) => exportCanvas(canvas, currentExportName, format, exportHandle),
+    [...EXPORT_FORMATS, ['csv', 'Csv']]);
   return {
     canvas,
     card,
@@ -1762,9 +1806,9 @@ export function makeMatrixCard({ title, subtitle = '', csv = null }) {
   let currentExportName = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   installExportMenu(part(card, 'download'), (format) => {
     if (format !== 'csv') return exportElement(body, currentExportName, format);
-    downloadBlob(new Blob([buildCsv(csv.columns, csv.rows)], { type: 'text/csv' }), `${currentExportName}.csv`);
+    downloadBlob(new Blob([csv ? buildCsv(csv.columns, csv.rows) : buildTableCsv(body)], { type: 'text/csv' }), `${currentExportName}.csv`);
     return true;
-  }, csv ? [...EXPORT_FORMATS, ['csv', 'Csv']] : EXPORT_FORMATS);
+  }, [...EXPORT_FORMATS, ['csv', 'Csv']]);
   return {
     body,
     card,
@@ -1807,6 +1851,11 @@ export function renderDataTable(host, columns, rows) {
   const tbody = el('tbody');
   rows.forEach((row) => {
     const tr = el('tr');
+    if (row.fuzzer) {
+      tr.dataset ??= {};
+      tr.dataset.fuzzerId = row.fuzzer;
+      tr.dataset.fuzzerLabel = row.fuzzer_label || row.fuzzer;
+    }
     (columns || []).forEach((column) => {
       const td = el('td', NUMERIC_KINDS.has(column.kind) ? 'num' : null);
       td.appendChild(cellContent(column.kind, row[column.key]));
@@ -1889,6 +1938,7 @@ export function renderMatrixTable(host, matrixData, options = {}) {
   }
   if (matrixData.note) host.appendChild(el('div', 'matrix-note muted small', matrixData.note));
   const labels = matrixData.fuzzers;
+  const shown = (name) => options.labelForFuzzer?.(name) || name;
   const maxValue = isFiniteNumber(matrixData.max_value) ? Number(matrixData.max_value) : Math.max(0, ...matrixData.matrix.flat().map(number));
   const table = el('table', 'table matrix fuzzer-matrix');
   const thead = el('thead');
@@ -1898,7 +1948,7 @@ export function renderMatrixTable(host, matrixData, options = {}) {
   // whole stays readable next to the others.
   labels.forEach((label) => {
     const th = el('th', 'num');
-    th.appendChild(el('span', 'matrix-col-label', label));
+    th.appendChild(el('span', 'matrix-col-label', shown(label)));
     headerRow.appendChild(th);
   });
   thead.appendChild(headerRow);
@@ -1906,7 +1956,10 @@ export function renderMatrixTable(host, matrixData, options = {}) {
   const tbody = el('tbody');
   labels.forEach((rowLabel, rowIndex) => {
     const tr = el('tr');
-    tr.appendChild(el('th', 'matrix-row-label', rowLabel));
+    tr.dataset ??= {};
+    tr.dataset.fuzzerId = rowLabel;
+    tr.dataset.fuzzerLabel = shown(rowLabel);
+    tr.appendChild(el('th', 'matrix-row-label', shown(rowLabel)));
     labels.forEach((colLabel, colIndex) => {
       const rawValue = (matrixData.matrix[rowIndex] || [])[colIndex];
       const unknown = !isFiniteNumber(rawValue);

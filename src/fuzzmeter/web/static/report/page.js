@@ -75,6 +75,10 @@ function createReportBlock({ title, subtitle = '', bodyClass = '' }) {
   };
 }
 
+function fuzzerLabel(target, id) {
+  return (target.fuzzers || []).find((entry) => entry.fuzzer === id)?.display_name || id;
+}
+
 function createFuzzerTable(section) {
   const { target } = section;
   const table = part(section.el, 'fuzzer-table');
@@ -305,9 +309,9 @@ export function openCompatibilityModal(target, fuzzer) {
   const labels = { config: 'Target/config', source: 'Target source metadata', environment: 'Environment' };
   const groups = new Map();
   const compatibility = fuzzer?.compatibility || { level: 'compatible', diffs: [] };
-  refs.title.textContent = `${fuzzer?.fuzzer || 'Fuzzer'} compatibility: ${compatibility.level || 'compatible'}`;
+  refs.title.textContent = `${fuzzer?.display_name || fuzzer?.fuzzer || 'Fuzzer'} compatibility: ${compatibility.level || 'compatible'}`;
   refs.subtitle.textContent = [
-    `${target?.benchmark || '-'} / ${target?.fuzz_target || target?.key || '-'}`,
+    target?.display_name || target?.key || '-',
     `Candidate: ${identityLabel({
       origin: fuzzer?.origin || 'fresh',
       source_id: fuzzer?.source_id,
@@ -400,6 +404,8 @@ function renderFuzzerTable(section) {
   rows.sort((left, right) => compareNumericRows(left, right, sortKey, sortDirection));
   rows.forEach((fuzzer) => {
     const tr = el('tr');
+    tr.dataset.fuzzerId = fuzzer.fuzzer;
+    tr.dataset.fuzzerLabel = fuzzer.display_name || fuzzer.fuzzer;
     const nameCell = el('td');
     const nameRow = el('div', 'fuzzer-name');
     const swatch = el('span', 'legend-swatch');
@@ -787,7 +793,7 @@ function defaultCoverageMetric(target) {
   return COVERAGE_METRICS.find(([metric]) => hasMetricData(metric))?.[0] || COVERAGE_METRICS[0][0];
 }
 
-function renderUniqueCoverageMatrix(host, uniqueMatrix, metric, mode) {
+function renderUniqueCoverageMatrix(host, uniqueMatrix, metric, mode, target) {
   host.textContent = '';
   const matrix = comparisonMatrix(resolveCoverageMatrix(uniqueMatrix, metric), FM_APP.state.comparisonMode);
   if (!matrix || !matrix.fuzzers?.length || !matrix.matrix?.length) {
@@ -811,6 +817,7 @@ function renderUniqueCoverageMatrix(host, uniqueMatrix, metric, mode) {
     max_value: null,
   } : matrix;
   renderMatrixTable(host, rendered, {
+    labelForFuzzer: (id) => fuzzerLabel(target, id),
     formatter: mode === 'pct' ? 'pct' : 'int',
     emptyMessage: 'No unique coverage data.',
     tint: 'rgba(120,180,255,ALPHA)',
@@ -822,7 +829,7 @@ function renderCoverageComparison(section) {
   if (!coverage.matrixCard) return;
   const metric = coverageState.metric;
   const metricName = metricLabel(metric).toLowerCase();
-  renderUniqueCoverageMatrix(coverage.matrixCard.body, target.unique_matrix, metric, 'abs');
+  renderUniqueCoverageMatrix(coverage.matrixCard.body, target.unique_matrix, metric, 'abs', target);
   coverage.matrixCard.setTitle(`Unique ${metricName} matrix`);
   coverage.matrixCard.setSubtitle(
     FM_APP.state.comparisonMode === 'all'
@@ -962,7 +969,7 @@ function openBugModal(targetKey, row) {
   refs.modal.classList.remove('hidden');
 }
 
-function renderUniqueBugTable(host, tableData) {
+function renderUniqueBugTable(host, tableData, target) {
   host.textContent = '';
   if (!tableData || !tableData.fuzzers?.length || !tableData.rows?.length) {
     host.appendChild(el('div', 'matrix-empty', 'No unique bug discovery data.'));
@@ -1001,12 +1008,12 @@ function renderUniqueBugTable(host, tableData) {
   const headerRow = el('tr');
   ['Bug', ...tableData.fuzzers].forEach((label, index) => {
     const key = index ? label : null;
-    const th = headerCell(label, index ? 'num' : null, index
-      ? `Elapsed time to first hit for ${label}.`
+    const th = headerCell(index ? fuzzerLabel(target, label) : label, index ? 'num' : null, index
+      ? `Elapsed time to first hit for ${fuzzerLabel(target, label)}.`
       : 'First discovery time across the visible fuzzers.');
     const button = el('button', 'sort-btn');
     button.type = 'button';
-    button.textContent = label;
+    button.textContent = index ? fuzzerLabel(target, label) : label;
     const arrow = el('span', 'sort-arrow', sort.key === key
       ? (sort.direction === 'asc' ? '▲' : '▼') : '');
     button.appendChild(arrow);
@@ -1076,7 +1083,7 @@ function renderCoverageBlock(section) {
     .map((fuzzer) => {
       const values = distributionValues(fuzzer, metric, mode).slice().sort((a, b) => a - b);
       if (!values.length) return null;
-      return { label: fuzzer.fuzzer, values, median: median(values), color: fuzzerColor(fuzzer.fuzzer) };
+      return { id: fuzzer.fuzzer, label: fuzzer.display_name || fuzzer.fuzzer, values, median: median(values), color: fuzzerColor(fuzzer.fuzzer) };
     })
     .filter(Boolean)
     .sort((left, right) => (right.median ?? -1) - (left.median ?? -1));
@@ -1093,6 +1100,7 @@ function renderCoverageBlock(section) {
   if (coverage.relCard) {
     const relcovMatrix = resolveCoverageMatrix(target.relcov_matrix, metric);
     renderMatrixCard(coverage.relCard, relcovMatrix, {
+      labelForFuzzer: (id) => fuzzerLabel(target, id),
       formatter: 'pct',
       emptyMessage: 'No relative coverage matrix data.',
       tint: 'rgba(110,226,240,ALPHA)',
@@ -1120,6 +1128,7 @@ function renderBugComparison(section) {
     bugsBlock.pairwiseCard,
     comparisonMatrix(target.unique_bug_matrix, FM_APP.state.comparisonMode),
     {
+      labelForFuzzer: (id) => fuzzerLabel(target, id),
       formatter: 'int',
       emptyMessage: FM_APP.state.comparisonMode === 'all'
         ? 'Strict per-trial unique bug data is unavailable.'
@@ -1140,10 +1149,11 @@ function renderBugBlock(section) {
   const crashSeries = buildCurveSeries(target.fuzzers, 'crashes_total');
   renderLineCard(bugsBlock.growthCard, uniqueSeries, { subtitle: 'median across trials' });
   renderLineCard(bugsBlock.crashesCard, crashSeries, { subtitle: 'median across trials' });
-  if (bugsBlock.matrixCard) renderUniqueBugTable(bugsBlock.matrixCard.body, target.unique_bug_table || null);
+  if (bugsBlock.matrixCard) renderUniqueBugTable(bugsBlock.matrixCard.body, target.unique_bug_table || null, target);
   renderBugComparison(section);
   if (bugsBlock.relCard) {
     renderMatrixCard(bugsBlock.relCard, target.relbug_matrix || null, {
+      labelForFuzzer: (id) => fuzzerLabel(target, id),
       formatter: 'pct',
       emptyMessage: 'No relative bug matrix data.',
       tint: 'rgba(255,116,143,ALPHA)',
@@ -1172,7 +1182,9 @@ function renderTrialTableBlock(section) {
       return Number(left.rep || 0) - Number(right.rep || 0);
     })
     .map((trial) => ({
-      c0: String(trial._fuzzer || '—'),
+      fuzzer: trial._fuzzer,
+      fuzzer_label: fuzzerLabel(section.target, trial._fuzzer),
+      c0: String(fuzzerLabel(section.target, trial._fuzzer) || '—'),
       c1: String(trial.origin || 'fresh'),
       c2: formatGroupedNumber(trial.rep, { maximumFractionDigits: 0 }),
       c3: formatDuration(trial.elapsed_seconds),
@@ -1205,6 +1217,7 @@ function renderStatisticsBlock(section) {
     : '';
   const pairs = (target.fuzzers || []).length * ((target.fuzzers || []).length - 1) / 2;
   renderMatrixCard(statistics.mwuCard, resolveCoverageMatrix(target.branch_mwu_matrix, 'branches'), {
+    labelForFuzzer: (id) => fuzzerLabel(target, id),
     formatter: 'float',
     fractionDigits: 4,
     emptyMessage: 'No branch Mann-Whitney U data.',
@@ -1216,6 +1229,7 @@ function renderStatisticsBlock(section) {
     exportName: `${section.target.key}-branch-mwu-pvalue-matrix`,
   });
   renderMatrixCard(statistics.a12Card, resolveCoverageMatrix(target.branch_a12_matrix, 'branches'), {
+    labelForFuzzer: (id) => fuzzerLabel(target, id),
     formatter: 'float',
     fractionDigits: 3,
     emptyMessage: 'No branch Vargha-Delaney A12 data.',
@@ -1232,8 +1246,11 @@ export function createTargetSection(target) {
   const sectionEl = fromTemplate('tplTargetSection');
   sectionEl.id = `t-${targetId}`;
   sectionEl.classList.add('report-target');
-  part(sectionEl, 'title').textContent = target.key;
+  part(sectionEl, 'title').textContent = target.display_name || target.key;
   part(sectionEl, 'title').classList.add('target-banner-title');
+  (target.display_name_warnings || []).forEach((warning) => {
+    part(sectionEl, 'title').parentElement?.appendChild(el('div', 'muted small', warning));
+  });
   part(sectionEl, 'subtitle').classList.add('target-banner-subtitle');
   if (target.aggregate_coverage_report) {
     const subtitle = part(sectionEl, 'subtitle');
@@ -1252,7 +1269,7 @@ export function createTargetSection(target) {
       badges.appendChild(el(
         'span',
         `badge provenance-status-${badge.status || 'unavailable'}`,
-        `${badge.fuzzer}: ${badge.label}`,
+        `${fuzzerLabel(target, badge.fuzzer)}: ${badge.label}`,
       ));
     });
     titleHost.appendChild(badges);
@@ -1293,7 +1310,7 @@ export function createTargetSection(target) {
   const blocks = part(sectionEl, 'blocks');
   // A plugin section belongs to the fuzzer entry that carries it.
   const combinedExtraSections = (target.fuzzers || []).flatMap((fuzzer) => (fuzzer.extra_sections || [])
-    .map((extraSection) => ({ ...extraSection, owner_fuzzer: fuzzer.fuzzer })));
+    .map((extraSection) => ({ ...extraSection, owner_fuzzer: fuzzer.display_name || fuzzer.fuzzer })));
   const trialSummaryBlock = createSummaryTableBlock(section, targetTableExport);
   trialSummaryBlock.id = `t-${targetId}-summary`;
   targetTableExportHost?.remove();

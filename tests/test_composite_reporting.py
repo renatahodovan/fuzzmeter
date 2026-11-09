@@ -32,6 +32,30 @@ from tests.support.dbs import reporting_run_db
 class CompositeReportingTest(unittest.TestCase):
     '''Verify selected measurements render as full report series.'''
 
+    def test_conflicting_source_names_use_first_and_warn(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entries = []
+            for index, (fuzzer_name, target_name) in enumerate((('Alpha', 'First target'),
+                                                                 ('Beta', 'Second target'))):
+                run_dir = root / f'run-{index}'
+                run_dir.mkdir()
+                reporting_run_db(run_dir)
+                (run_dir / 'benchmark_config.json').write_text(json.dumps({
+                    'version': 1,
+                    'fuzzers': {'fz': {'display_name': fuzzer_name}},
+                    'targets': {'bench:target': target_name},
+                }), encoding='utf-8')
+                measurement = make_measurement(source_id=run_dir.name, source_path=run_dir,
+                                               environment={}, source={}, runtime_seconds=60,
+                                               repetitions=1)
+                entries.append((selection_from_key(measurement.key), measurement))
+            target = build_composite_payload(entries)['targets'][0]
+
+        self.assertEqual('First target', target['display_name'])
+        self.assertEqual(['Alpha', 'Alpha #2'], [fuzzer['display_name'] for fuzzer in target['fuzzers']])
+        self.assertEqual(2, len(target['display_name_warnings']))
+
     def test_composite_branch_statistics_use_per_trial_counts(self) -> None:
         '''Composite branch matrices use the final count from every selected trial.'''
         with tempfile.TemporaryDirectory() as tmp:

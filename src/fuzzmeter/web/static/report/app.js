@@ -106,7 +106,13 @@ function syncPairwiseRankingColumns(data) {
   return visible;
 }
 
+function summaryFuzzerLabel(id) {
+  return (FM_APP.data?.targets || []).flatMap((target) => target.fuzzers || [])
+    .find((entry) => entry.fuzzer === id)?.display_name || id;
+}
+
 function buildSummaryRows(data) {
+  const targetLabel = (key) => (data.targets || []).find((target) => target.key === key)?.display_name || key;
   const rankingsBody = byId('tblRankings');
   rankingsBody.textContent = '';
   const scope = byId('rankingScope');
@@ -124,16 +130,16 @@ function buildSummaryRows(data) {
     if (unrankedFuzzers.length) {
       scope.append(' Fuzzers not ranked: ');
       unrankedFuzzers.forEach((entry, index) => {
-        scope.append(index ? ', ' : '', `${entry.fuzzer} (did not run ${entry.missing.join(', ')})`);
+        scope.append(index ? ', ' : '', `${summaryFuzzerLabel(entry.fuzzer)} (did not run ${entry.missing.map(targetLabel).join(', ')})`);
       });
       scope.append('.');
     }
     if (unranked.length) {
       scope.append(' Targets not ranked: ');
       unranked.forEach((target, index) => {
-        const link = el('a', null, target.key);
+        const link = el('a', null, targetLabel(target.key));
         link.href = `#t-${sanitizeId(target.key)}`;
-        scope.append(index ? ', ' : '', link, ` (not run by ${target.missing.join(', ')})`);
+        scope.append(index ? ', ' : '', link, ` (not run by ${target.missing.map(summaryFuzzerLabel).join(', ')})`);
       });
       scope.append('.');
     }
@@ -146,12 +152,14 @@ function buildSummaryRows(data) {
 
   rows.forEach((row) => {
     const tr = el('tr');
+    tr.dataset.fuzzerId = row.fuzzer;
+    tr.dataset.fuzzerLabel = summaryFuzzerLabel(row.fuzzer);
     const nameCell = el('td');
     const nameRow = el('div', 'fuzzer-name');
     const swatch = el('span', 'legend-swatch');
     swatch.style.background = fuzzerColor(row.fuzzer);
     nameRow.appendChild(swatch);
-    nameRow.appendChild(el('div', null, row.fuzzer));
+    nameRow.appendChild(el('div', null, summaryFuzzerLabel(row.fuzzer)));
     nameCell.appendChild(nameRow);
     tr.appendChild(nameCell);
     tr.appendChild(el('td', 'num', row.coverage_score === null ? '—' : fmt(row.coverage_score, 2)));
@@ -226,7 +234,7 @@ function winnerCard(title, description, winner, formatter) {
   swatch.style.background = fuzzerColor(winner.fuzzer);
   valueRow.appendChild(swatch);
   const text = el('div', 'winner-value-text');
-  text.appendChild(el('div', null, winner.fuzzer));
+  text.appendChild(el('div', null, summaryFuzzerLabel(winner.fuzzer)));
   text.appendChild(el('div', 'muted small', formatter(winner.value, winner)));
   valueRow.appendChild(text);
   value.appendChild(valueRow);
@@ -509,7 +517,7 @@ function renderView(data) {
     const section = createTargetSection(target);
     FM_APP.sections.push(section);
     const tocGroup = el('div', 'toc-group');
-    const tocItem = el('a', null, target.key);
+    const tocItem = el('a', null, target.display_name || target.key);
     tocItem.href = `#t-${sanitizeId(target.key)}`;
     tocItem.dataset.navKey = target.key;
     tocItem.dataset.scrollTarget = `#t-${sanitizeId(target.key)}`;

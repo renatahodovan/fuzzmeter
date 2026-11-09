@@ -100,7 +100,9 @@ export function matchesFilter(run, filterText) {
     run.run_id,
     run.label || '',
     ...(run.summary?.config?.fuzzers || []),
+    ...(run.summary?.config?.fuzzer_ids || []),
     ...(run.summary?.config?.targets || []),
+    ...(run.summary?.config?.target_ids || []),
     Object.keys(run.summary?.status_counts || {}),
     run.error || '',
   ].join('\n').toLowerCase();

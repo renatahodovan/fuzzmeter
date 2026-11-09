@@ -23,6 +23,79 @@ from fuzzmeter.config.models import read_run_config
 class ConfigBuilderTest(unittest.TestCase):
     """Verify campaign config expansion rules."""
 
+    def test_display_names_are_presentation_only_and_not_inherited(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'base', '')
+            _write_benchmark(root, 'bench', 'target')
+            benchmark_yaml = root / 'benchmarks' / 'bench' / 'benchmark.yaml'
+            benchmark_yaml.write_text(benchmark_yaml.read_text() + '    display_name: Parser target\n')
+            config = _load_campaign_config(root, '''
+fuzzers:
+  - id: first
+    parent: base
+    display_name: First variant
+  - id: second
+    parent: base
+fuzz_targets:
+  - bench:target
+''')
+            first, second = config.cases
+            self.assertEqual('First variant', first.fuzzer.display_name)
+            self.assertEqual('second', second.fuzzer.display_name)
+            self.assertEqual('Parser target', first.fuzz_target.display_name)
+            self.assertEqual('first__bench-target__rep0',
+                             f'{first.fuzzer.id}__{first.fuzz_target.ident}__rep0')
+            self.assertEqual('fuzzmeter/runner-first-bench-target:dev', first.images.runner)
+            self.assertEqual('first__bench__target', first.seed_dir_name)
+            self.assertEqual({}, first.build_config)
+            self.assertEqual({}, first.run_config)
+            renamed = _load_campaign_config(root, '''
+fuzzers:
+  - id: first
+    parent: base
+    display_name: Renamed variant
+fuzz_targets:
+  - bench:target
+''').cases[0]
+            self.assertEqual(first.images.runner, renamed.images.runner)
+            self.assertEqual(first.seed_dir_name, renamed.seed_dir_name)
+            self.assertEqual(first.fuzz_target.ident, renamed.fuzz_target.ident)
+            self.assertEqual(first.build_config, renamed.build_config)
+            self.assertEqual(first.run_config, renamed.run_config)
+            config.write_run_config(root)
+            saved = json.loads((root / 'benchmark_config.json').read_text())
+            self.assertEqual('First variant', saved['fuzzers']['first']['display_name'])
+            self.assertEqual('Parser target', saved['targets']['bench:target'])
+
+    def test_duplicate_display_names_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_fuzzer(root, 'base', '')
+            _write_benchmark(root, 'bench', 'target')
+            with self.assertRaisesRegex(ValueError, 'display_name'):
+                _load_campaign_config(root, '''
+fuzzers:
+  - id: first
+    parent: base
+    display_name: Same
+  - id: second
+    parent: base
+    display_name: Same
+fuzz_targets:
+  - bench:target
+''')
+
+            with self.assertRaisesRegex(ValueError, 'display_name'):
+                _load_campaign_config(root, '''
+fuzzers:
+  - id: first
+    parent: base
+    display_name: "   "
+fuzz_targets:
+  - bench:target
+''')
+
     def test_campaign_case_stores_normalized_objects(self) -> None:
         """Verify that a case owns normalized fuzzer and target objects."""
         field_names = {field.name for field in fields(CampaignCase)}

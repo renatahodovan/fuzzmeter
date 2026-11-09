@@ -431,7 +431,9 @@ export function renderFuzzerFilterOptions(data, onChange) {
       onChange();
     });
     label.appendChild(checkbox);
-    label.appendChild(el('span', 'filter-option-label', name));
+    const entry = (data.targets || []).flatMap((target) => target.fuzzers || [])
+      .find((fuzzer) => fuzzer.fuzzer === name);
+    label.appendChild(el('span', 'filter-option-label', entry?.display_name || name));
     host.appendChild(label);
   });
   syncFilterButton(names);

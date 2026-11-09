@@ -75,6 +75,10 @@ def _fuzz_target_from_config(benchmark_dir: Path, required_benchmark: str, requi
     if fuzz_target_data is None or not isinstance(fuzz_target_data, dict):
         raise ValueError(f'{path}: fuzz_targets[{required_fuzz_target!r}] must be a mapping.')
 
+    display_name = fuzz_target_data.get('display_name', f'{benchmark}:{required_fuzz_target}')
+    if not isinstance(display_name, str) or not display_name.strip():
+        raise ValueError(f'{path}: fuzz_targets[{required_fuzz_target!r}].display_name must be non-empty.')
+
     input_mode = str(fuzz_target_data.get('input_mode') or '')
     if input_mode not in INPUT_MODE_OPTIONS:
         raise ValueError(f'{path}: fuzz_targets[{required_fuzz_target!r}].input_mode must be one of {INPUT_MODE_OPTIONS}; got {input_mode!r}.')
@@ -113,6 +117,7 @@ def _fuzz_target_from_config(benchmark_dir: Path, required_benchmark: str, requi
     return FuzzTarget(benchmark=Benchmark(name=benchmark, src_dir=benchmark_dir, config_path=path),
                       fuzz_target=required_fuzz_target,
                       input_mode=input_mode,
+                      display_name=display_name.strip(),
                       target_timeout_s=timeout_s,
                       fuzzer_overrides=fuzzer_overrides,
                       build_compile_jobs=compile_jobs)
@@ -262,6 +267,7 @@ def _load_fuzzer_from_config(
         id=fuzzer_name,
         name=fuzzer_name,
         src_dir=fuzzer_dir,
+        display_name=fuzzer_name,
         parent=parent,
         allowed_fuzz_targets=_effective_allowed(allowed, parent.allowed_fuzz_targets if parent else None),
         build_config=build_config,
@@ -293,7 +299,7 @@ def _load_fuzzers(
             fuzzer_id, fuzzer_name = fuzzer_data, fuzzer_data
         elif isinstance(fuzzer_data, dict):
             unknown_keys = set(fuzzer_data) - {
-                'allowed_fuzz_targets', 'build', 'id', 'parent', 'replay_trials', 'runtime',
+                'allowed_fuzz_targets', 'build', 'display_name', 'id', 'parent', 'replay_trials', 'runtime',
             }
             if unknown_keys:
                 LOG.warning(
@@ -317,6 +323,9 @@ def _load_fuzzers(
 
         base_fuzzer = _load_fuzzer_from_config(fuzzer_name, fuzzer_entries, fuzzer_dirs)
         if isinstance(fuzzer_data, dict):
+            display_name = fuzzer_data.get('display_name', fuzzer_id)
+            if not isinstance(display_name, str) or not display_name.strip():
+                raise ValueError(f'Fuzzer {fuzzer_id!r} display_name must be non-empty.')
             allowed = fuzzer_data.get('allowed_fuzz_targets')
             if allowed is not None and (
                 not isinstance(allowed, list) or not all(isinstance(spec, str) and spec for spec in allowed)
@@ -330,6 +339,7 @@ def _load_fuzzers(
                 id=fuzzer_id,
                 name=base_fuzzer.name,
                 src_dir=base_fuzzer.src_dir,
+                display_name=display_name.strip(),
                 parent=base_fuzzer,
                 allowed_fuzz_targets=_effective_allowed(allowed or [], base_fuzzer.allowed_fuzz_targets),
                 build_config=build_override,
@@ -443,6 +453,20 @@ def load_campaign_config(*, fuzzer_dirs: dict[str, Path], benchmark_dirs: dict[s
 
     if not cases:
         raise ValueError('No selected fuzzer supports any selected fuzz target.')
+
+    target_names: dict[str, str] = {}
+    fuzzer_names: dict[tuple[str, str], str] = {}
+    for case in cases:
+        target = case.fuzz_target
+        target_name = target.display_name or target.spec
+        if target_name in target_names and target_names[target_name] != target.spec:
+            raise ValueError(f'Duplicate target display_name {target_name!r}.')
+        target_names[target_name] = target.spec
+        name = case.fuzzer.display_name or case.fuzzer.id
+        key = (target.spec, name)
+        if key in fuzzer_names and fuzzer_names[key] != case.fuzzer.id:
+            raise ValueError(f'Duplicate fuzzer display_name {name!r} for {target.spec}.')
+        fuzzer_names[key] = case.fuzzer.id
 
     settings = _load_campaign_settings(data)
     if settings.tmpfs_workdir is not None:
