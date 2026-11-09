@@ -45,6 +45,10 @@ def build_benchmark(env: dict[str, str] | None = None) -> None:
     if not env:
         env = os.environ.copy()
 
+    seeds = get_fuzzer_config_value('build', 'seeds', default=True)
+    if not isinstance(seeds, bool):
+        raise TypeError('build.seeds must be true or false')
+
     fuzzer_lib = env.get('FUZZER_LIB')
     if fuzzer_lib:
         env['LIB_FUZZING_ENGINE'] = fuzzer_lib
@@ -58,6 +62,12 @@ def build_benchmark(env: dict[str, str] | None = None) -> None:
     build_cwd = env.get('BENCHMARK_WORKDIR') or env.get('SRC')
     LOG.debug('Building benchmark %s with fuzzer %s', benchmark, fuzzer)
     subprocess.check_call(['/bin/bash', '-ex', build_script], cwd=build_cwd, env=env)
+
+    # Remove both image-provided and freshly built corpora before the fuzzer build
+    # converts them into seed trees or restores a cached starting population.
+    if not seeds:
+        for archive in Path(env['OUT']).glob('*_seed_corpus.zip'):
+            archive.unlink()
 
 
 def append_flags(env_var: str, additional_flags: list[str], env: dict[str, str] | None = None) -> None:

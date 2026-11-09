@@ -15,12 +15,42 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fuzzmeter.resources.instrumentation import utils
 from fuzzmeter.resources.instrumentation.coverage import build as coverage_build
 from fuzzmeter.resources.instrumentation.utils import get_dictionary_path, report_exit, restore_directory
 
 
 class InstrumentationUtilsTest(unittest.TestCase):
     '''Verify instrumentation utility cleanup behavior.'''
+
+    def test_seedless_build_removes_corpora_before_tree_conversion(self) -> None:
+        for config, keep_seeds in (('{}', True), ('{"seeds": true}', True), ('{"seeds": false}', False)):
+            with self.subTest(config=config), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / 'build.sh').write_text('# benchmark build\n', encoding='utf-8')
+                supplied = root / 'supplied_seed_corpus.zip'
+                generated = root / 'generated_seed_corpus.zip'
+                binary = root / 'target'
+                supplied.write_bytes(b'image-provided corpus')
+                binary.write_bytes(b'target binary')
+                with (
+                    patch.dict('os.environ', {'FM_FUZZER_BUILD_CONFIG_JSON': config}, clear=True),
+                    patch.object(utils.subprocess, 'check_call', side_effect=lambda *a, path=generated, **kw: path.write_bytes(b'generated corpus')),
+                ):
+                    utils.build_benchmark(env={'SRC': tmp, 'OUT': tmp})
+
+                self.assertEqual(supplied.exists(), keep_seeds)
+                self.assertEqual(generated.exists(), keep_seeds)
+                self.assertEqual(binary.read_bytes(), b'target binary')
+
+    def test_seed_switch_rejects_non_boolean_values_before_building(self) -> None:
+        with (
+            patch.dict('os.environ', {'FM_FUZZER_BUILD_CONFIG_JSON': '{"seeds": "false"}'}, clear=True),
+            patch.object(utils.subprocess, 'check_call') as build,
+            self.assertRaisesRegex(TypeError, 'build.seeds'),
+        ):
+            utils.build_benchmark(env={'SRC': '/src', 'OUT': '/out'})
+        build.assert_not_called()
 
     def test_report_exit_prints_the_code_and_the_output_of_a_failure(self) -> None:
         with patch('builtins.print') as printed:
