@@ -17,7 +17,19 @@ _SCHEMA = [
       run_id TEXT PRIMARY KEY,
       created_ts INTEGER,
       config_src TEXT,
-      label TEXT
+      label TEXT,
+      status TEXT NOT NULL DEFAULT 'preparing',
+      heartbeat_ts INTEGER,
+      ended_ts INTEGER,
+      error TEXT,
+      report_error TEXT,
+      planned_trials INTEGER,
+      trial_workers INTEGER,
+      mode TEXT,
+      snapshot_enabled INTEGER,
+      snapshot_every_seconds INTEGER,
+      time_seconds INTEGER,
+      tmpfs_run_dir TEXT
     )
     ''',
     '''

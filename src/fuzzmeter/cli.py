@@ -16,6 +16,7 @@ import re
 import subprocess
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 logging.basicConfig(format='%(asctime)s - %(levelname)-7s - %(name)s - %(message)s',
                     datefmt='%Y-%m-%d %H:%M:%S')
@@ -58,10 +59,17 @@ def _resolve_run_dir(value: Path) -> Path:
 def _resolve_run_dirs(values: list[list[Path]]) -> tuple[Path, ...]:
     run_dirs: dict[str, Path] = {}
     for value in (path for group in values for path in group):
-        run_dir = _resolve_run_dir(value)
-        if run_dir.name in run_dirs:
-            raise ValueError(f'Duplicate run directory name: {run_dir.name}')
-        run_dirs[run_dir.name] = run_dir
+        root = value.expanduser().resolve()
+        if not root.is_dir():
+            raise NotADirectoryError(f'Run directory is not a directory: {root}')
+        candidates = (root,) if (root / 'fuzzmeter.db').is_file() else root.iterdir()
+        for candidate in candidates:
+            if not candidate.is_dir() or not (candidate / 'fuzzmeter.db').is_file():
+                continue
+            run_dir = candidate.resolve()
+            if run_dir.name in run_dirs:
+                raise ValueError(f'Duplicate run directory name: {run_dir.name}')
+            run_dirs[run_dir.name] = run_dir
     return tuple(run_dirs.values())
 
 
@@ -81,7 +89,6 @@ def _docker_command_available(*args: str) -> bool:
 
 def _execute_run(parser, args):
     from .config import load_campaign_config
-    from .reporting import write_report
     from .run.runner import run_experiment
 
     if not _docker_command_available('version') or not _docker_command_available('buildx', 'version'):
@@ -125,14 +132,14 @@ def _execute_run(parser, args):
             out_root=out_root,
             config_src=config_src,
             label=args.label,
+            generate_static_report=True,
         )
     except KeyboardInterrupt:
         logger.warning('Interrupted by user')
         return 130
 
     logger.info('Experiment completed: %s', run_dir)
-    report_dir = write_report(run_dir, out_dir=run_dir / 'report')
-    logger.info('Static report generated to: %s', report_dir)
+    logger.info('Static report generated to: %s', run_dir / 'report')
     return 0
 
 
@@ -152,6 +159,11 @@ def _execute_report(args):
 
 def _execute_serve(args):
     try:
+        if args.monitor_origin:
+            origin = urlsplit(args.monitor_origin)
+            if (origin.scheme not in ('http', 'https') or not origin.netloc or origin.path or
+                    origin.query or origin.fragment or origin.username or origin.password):
+                raise ValueError('monitor origin must be an HTTP(S) origin without a path')
         run_dirs = _resolve_run_dirs(args.root)
     except OSError as exc:
         logger.error('Invalid run directory: %s', exc)
@@ -165,7 +177,8 @@ def _execute_serve(args):
     if args.debug:
         os.environ['FM_WEB_DEBUG'] = '1'
 
-    create_app(run_dirs).run(host=args.host, port=args.port, debug=args.debug)
+    create_app(run_dirs, run_dirs_provider=lambda: _resolve_run_dirs(args.root),
+               monitor_origin=args.monitor_origin).run(host=args.host, port=args.port, debug=args.debug)
     return 0
 
 
@@ -202,7 +215,8 @@ def main(argv: list[str] | None = None) -> int:
                            help='Report output directory')
     ap_srv = sub.add_parser('serve', help='Run the dynamic DB-backed web UI')
     ap_srv.add_argument('--root', type=Path, action='append', nargs='+', required=True,
-                        metavar='RUN_DIR', help='Run directories containing fuzzmeter.db')
+                        metavar='RUN_DIR', help='Run directories or output roots containing run directories')
+    ap_srv.add_argument('--monitor-origin', help='Allowed origin for the read-only monitor API')
     ap_srv.add_argument('--host', default='0.0.0.0',
                         help='Host interface for the web UI')
     ap_srv.add_argument('--port', type=int, default=8000,

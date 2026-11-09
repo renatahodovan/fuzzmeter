@@ -15,6 +15,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fuzzmeter import cli
+from fuzzmeter.db import ensure_schema, open_db
+from fuzzmeter.db import runs as db_runs
+
 try:
     from flask import Flask
 
@@ -28,6 +32,34 @@ else:
 
 @unittest.skipIf(FLASK_IMPORT_ERROR is not None, 'Flask is not installed in this environment')
 class WebRoutesTest(unittest.TestCase):
+    def test_monitor_cors_is_limited_to_configured_origin_and_route(self) -> None:
+        app = create_app(monitor_origin='http://localhost:8765')
+        client = app.test_client()
+        allowed = client.get('/api/monitor', headers={'Origin': 'http://localhost:8765'})
+        denied = client.get('/api/monitor', headers={'Origin': 'http://elsewhere:8765'})
+        other = client.get('/api/runs', headers={'Origin': 'http://localhost:8765'})
+
+        self.assertEqual('http://localhost:8765', allowed.headers.get('Access-Control-Allow-Origin'))
+        self.assertIsNone(denied.headers.get('Access-Control-Allow-Origin'))
+        self.assertIsNone(other.headers.get('Access-Control-Allow-Origin'))
+
+    def test_monitor_discovers_run_created_after_app_start(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            client = create_app(run_dirs_provider=lambda: cli._resolve_run_dirs([[root]])).test_client()
+            self.assertEqual([], client.get('/api/monitor').json['runs'])
+            run_dir = root / 'new'
+            run_dir.mkdir()
+            with open_db(run_dir / 'fuzzmeter.db') as db:
+                ensure_schema(db)
+                db_runs.upsert_run(db, run_id='new-id', created_ts=1, config_src='x')
+
+            monitor = client.get('/api/monitor').json
+            self.assertEqual('new', monitor['runs'][0]['directory_name'])
+            self.assertEqual('new', client.get('/api/runs').json['runs'][0]['directory_name'])
+            self.assertEqual(200, client.delete('/api/run/new').status_code)
+            self.assertEqual([], client.get('/api/monitor').json['runs'])
+
     def test_api_runs_serializes_service_models(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

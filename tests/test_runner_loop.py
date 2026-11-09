@@ -435,6 +435,41 @@ class RunnerLoopTest(unittest.TestCase):
                         config_src='config',
                     )
             cleanup.assert_called_once()
+            run_db = next((root / 'out').glob('*/fuzzmeter.db'))
+            with DB.open(run_db) as db:
+                self.assertEqual('failed', db.scalar('SELECT status FROM runs'))
+
+    def test_report_failure_keeps_run_done_and_records_report_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            config = CampaignConfig(settings=CampaignSettings(parallel_jobs=2), cases=[])
+            with patch('fuzzmeter.run.runner.prepare_artifacts', return_value={}), \
+                 patch('fuzzmeter.run.runner.plan_trials', return_value=[_trial_config(root)]), \
+                 patch('fuzzmeter.run.runner._run_live_experiment'), \
+                 patch('fuzzmeter.run.runner.write_report', side_effect=RuntimeError('report broken')), \
+                 patch('fuzzmeter.run.shutdown.cleanup_containers', return_value=0):
+                with self.assertRaisesRegex(RuntimeError, 'report broken'):
+                    run_experiment(config, root / 'out', 'config', generate_static_report=True)
+            run_db = next((root / 'out').glob('*/fuzzmeter.db'))
+            with DB.open(run_db) as db:
+                row = db.q1('SELECT status, report_error FROM runs')
+                self.assertEqual('done', row['status'])
+                self.assertIn('report broken', row['report_error'])
+
+    def test_run_interrupts_are_recorded(self) -> None:
+        for interrupt in (KeyboardInterrupt, SystemExit):
+            with self.subTest(interrupt=interrupt.__name__), tempfile.TemporaryDirectory() as tmp_dir:
+                root = Path(tmp_dir)
+                config = CampaignConfig(settings=CampaignSettings(parallel_jobs=2), cases=[])
+                with patch('fuzzmeter.run.runner.prepare_artifacts', return_value={}), \
+                     patch('fuzzmeter.run.runner.plan_trials', return_value=[_trial_config(root)]), \
+                     patch('fuzzmeter.run.runner._run_live_experiment', side_effect=interrupt()), \
+                     patch('fuzzmeter.run.shutdown.cleanup_containers', return_value=0):
+                    with self.assertRaises(interrupt):
+                        run_experiment(config, root / 'out', 'config')
+                run_db = next((root / 'out').glob('*/fuzzmeter.db'))
+                with DB.open(run_db) as db:
+                    self.assertEqual('interrupted', db.scalar('SELECT status FROM runs'))
 
     def test_replay_run_registers_trials_runs_scheduler_and_marks_done(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

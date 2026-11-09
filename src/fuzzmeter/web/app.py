@@ -9,27 +9,31 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from flask import Flask
 
 from ..composite import CompositeRegistry, CompositeViewStore
-from .routes import composite_bp, files_bp, reports_bp, runs_bp
+from .routes import composite_bp, files_bp, monitor_bp, reports_bp, runs_bp
 
 
-def create_app(run_dirs: Sequence[Path] = ()) -> Flask:
+def create_app(run_dirs: Sequence[Path] = (), *,
+               run_dirs_provider: Callable[[], tuple[Path, ...]] | None = None,
+               monitor_origin: str | None = None) -> Flask:
     '''Create the dynamic web app bound to the given run directories.'''
 
     run_dirs = tuple(run_dirs)
     app = Flask(__name__, template_folder='templates', static_folder='static')
-    app.config['RUN_DIRS_PROVIDER'] = lambda: run_dirs
+    app.config['RUN_DIRS_PROVIDER'] = run_dirs_provider or (lambda: run_dirs)
+    app.config['MONITOR_ORIGIN'] = monitor_origin
     app.config['COMPOSITE_REGISTRY'] = CompositeRegistry(run_dirs)
     app.config['COMPOSITE_VIEW_STORE'] = CompositeViewStore()
     app.register_blueprint(runs_bp)
     app.register_blueprint(reports_bp)
     app.register_blueprint(composite_bp)
     app.register_blueprint(files_bp)
+    app.register_blueprint(monitor_bp)
     return app
 
 

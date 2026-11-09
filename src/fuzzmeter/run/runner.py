@@ -29,6 +29,7 @@ from ..db import ensure_schema, open_db
 from ..db import runs as db_runs
 from ..db import trials as db_trials
 from ..docker import DockerRuntime
+from ..reporting import write_report
 from ..snapshot import ReplaySnapshotScheduler, SnapshotScheduler
 from ..trial.builder import plan_trials
 from ..trial.models import ReplayTrialConfig, TrialConfig
@@ -36,6 +37,7 @@ from ..trial.replay import prepare_replay_trial
 from ..trial.runner import run_one_trial
 from ..trial.tmpfs import archive_fuzz_dir, archived_fuzz_dir, preflight
 from .cpus import physical_cores
+from .lifecycle import RunLifecycle
 from .shutdown import RunShutdown, cleanup_containers
 
 LOG = logging.getLogger(__name__)
@@ -71,6 +73,7 @@ def _initialize_run_dir(
     config_src: str,
     campaign_config: CampaignConfig,
     label: str | None = None,
+    tmpfs_run_dir: Path | None = None,
 ) -> None:
     '''Initialize run metadata, config files, and database schema.'''
     (run_dir / 'config.yaml').write_text(config_src, encoding='utf-8')
@@ -82,6 +85,7 @@ def _initialize_run_dir(
             created_ts=int(time.time()),
             config_src=config_src,
             label=label,
+            tmpfs_run_dir=str(tmpfs_run_dir) if tmpfs_run_dir is not None else None,
         )
 
     campaign_config.write_run_config(run_dir)
@@ -92,6 +96,7 @@ def run_experiment(
     out_root: Path,
     config_src: str,
     label: str | None = None,
+    generate_static_report: bool = False,
 ) -> Path:
     '''Run a fuzzing or replay experiment and return the run directory.'''
     run_id = str(uuid.uuid4())
@@ -126,44 +131,65 @@ def run_experiment(
                             db_path=db_path,
                             config_src=config_src,
                             campaign_config=campaign_config,
-                            label=label)
+                            label=label,
+                            tmpfs_run_dir=docker_runtime.tmpfs_run_dir)
 
-        fuzz_binaries = prepare_artifacts(
-            campaign_config=campaign_config,
-            db_path=db_path,
-            run_dir=run_dir,
-            run_id=run_id,
-            docker_runtime=docker_runtime,
-        )
-        trial_configs = plan_trials(campaign_config=campaign_config, fuzz_binaries=fuzz_binaries)
-        replay_trial_configs = [cfg for cfg in trial_configs if isinstance(cfg, ReplayTrialConfig)]
-
-        if replay_trial_configs:
-            if len(replay_trial_configs) != len(trial_configs):
-                raise RuntimeError('Replay trials cannot be mixed with live fuzzing trials in the same run')
-
-            _run_replay_experiment(
-                db_path=db_path,
+        with RunLifecycle(db_path, run_id) as lifecycle:
+            fuzz_binaries = prepare_artifacts(
                 campaign_config=campaign_config,
+                db_path=db_path,
                 run_dir=run_dir,
                 run_id=run_id,
                 docker_runtime=docker_runtime,
-                trial_configs=replay_trial_configs,
             )
-            return run_dir
+            trial_configs = plan_trials(campaign_config=campaign_config, fuzz_binaries=fuzz_binaries)
+            replay_trial_configs = [cfg for cfg in trial_configs if isinstance(cfg, ReplayTrialConfig)]
 
-        if not trial_configs:
-            raise RuntimeError('Does not found any valid experiment to run.')
+            if replay_trial_configs:
+                if len(replay_trial_configs) != len(trial_configs):
+                    raise RuntimeError('Replay trials cannot be mixed with live fuzzing trials in the same run')
+                lifecycle.phase('running', planned_trials=len(trial_configs),
+                                trial_workers=campaign_config.settings.parallel_jobs, mode='replay',
+                                snapshot_enabled=True,
+                                snapshot_every_seconds=campaign_config.settings.snapshot_every_seconds,
+                                time_seconds=campaign_config.settings.time_seconds)
+                _run_replay_experiment(
+                    db_path=db_path,
+                    campaign_config=campaign_config,
+                    run_dir=run_dir,
+                    run_id=run_id,
+                    docker_runtime=docker_runtime,
+                    trial_configs=replay_trial_configs,
+                )
+            else:
+                if not trial_configs:
+                    raise RuntimeError('Does not found any valid experiment to run.')
+                trial_workers, snap_jobs = _live_resource_plan(
+                    total_jobs=campaign_config.settings.parallel_jobs,
+                    snapshot_jobs=campaign_config.settings.snapshot_jobs,
+                )
+                lifecycle.phase('running', planned_trials=len(trial_configs),
+                                trial_workers=trial_workers, mode='live', snapshot_enabled=snap_jobs > 0,
+                                snapshot_every_seconds=campaign_config.settings.snapshot_every_seconds,
+                                time_seconds=campaign_config.settings.time_seconds)
+                _run_live_experiment(
+                    db_path=db_path,
+                    campaign_config=campaign_config,
+                    run_dir=run_dir,
+                    run_id=run_id,
+                    docker_runtime=docker_runtime,
+                    trial_configs=trial_configs,
+                    stop_event=shutdown.stop_event,
+                    lifecycle=lifecycle,
+                )
 
-        _run_live_experiment(
-            db_path=db_path,
-            campaign_config=campaign_config,
-            run_dir=run_dir,
-            run_id=run_id,
-            docker_runtime=docker_runtime,
-            trial_configs=trial_configs,
-            stop_event=shutdown.stop_event,
-        )
+            lifecycle.phase('finalizing')
+            if generate_static_report:
+                try:
+                    write_report(run_dir, out_dir=run_dir / 'report')
+                except Exception as exc:
+                    lifecycle.report_failed(f'{type(exc).__name__}: {exc}')
+                    raise
         return run_dir
 
 
@@ -176,6 +202,7 @@ def _run_live_experiment(
     docker_runtime: DockerRuntime,
     trial_configs: list[TrialConfig],
     stop_event: threading.Event,
+    lifecycle: RunLifecycle | None = None,
 ) -> Path:
     trial_workers, snap_jobs = _live_resource_plan(
         total_jobs=campaign_config.settings.parallel_jobs,
@@ -203,6 +230,8 @@ def _run_live_experiment(
             ','.join(str(core[0]) for core in cores[slot * cpus_per_trial:(slot + 1) * cpus_per_trial])
             for slot in range(trial_workers)
         ]
+    if lifecycle is not None:
+        lifecycle.phase('running', trial_workers=trial_workers)
     free_trial_cpus: queue.SimpleQueue[str | None] = queue.SimpleQueue()
     for cpus in trial_cpus:
         free_trial_cpus.put(cpus)

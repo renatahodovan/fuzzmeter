@@ -21,6 +21,46 @@ from fuzzmeter import cli
 class HostCliTest(unittest.TestCase):
     '''Verify host-side CLI helpers.'''
 
+    def test_serve_discovers_new_run_under_output_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            self.assertEqual((), cli._resolve_run_dirs([[root]]))
+            run_dir = root / 'new'
+            run_dir.mkdir()
+            (run_dir / 'fuzzmeter.db').touch()
+            self.assertEqual((run_dir.resolve(),), cli._resolve_run_dirs([[root]]))
+
+    def test_serve_provider_discovers_new_runs_without_restart(self) -> None:
+        from fuzzmeter.web.app import create_app
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            app = create_app(run_dirs_provider=lambda: cli._resolve_run_dirs([[root]]))
+            self.assertEqual((), app.config['RUN_DIRS_PROVIDER']())
+            run_dir = root / 'new'
+            run_dir.mkdir()
+            (run_dir / 'fuzzmeter.db').touch()
+            self.assertEqual((run_dir.resolve(),), app.config['RUN_DIRS_PROVIDER']())
+
+    def test_serve_detects_new_duplicate_name_after_start(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            first = root / 'one' / 'same'
+            second = root / 'two' / 'same'
+            first.mkdir(parents=True)
+            second.mkdir(parents=True)
+            (first / 'fuzzmeter.db').touch()
+            self.assertEqual((first.resolve(),), cli._resolve_run_dirs([[root / 'one', root / 'two']]))
+            (second / 'fuzzmeter.db').touch()
+            with self.assertRaisesRegex(ValueError, 'Duplicate run directory name'):
+                cli._resolve_run_dirs([[root / 'one', root / 'two']])
+
+    def test_serve_rejects_monitor_origin_with_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            self.assertEqual(1, cli.main(['--log-level', 'CRITICAL', 'serve',
+                                          '--root', tmp_dir,
+                                          '--monitor-origin', 'http://localhost:8765/path']))
+
     def test_serve_accepts_direct_run_directories(self) -> None:
         '''Verify repeated and multi-value roots configure direct run directories.'''
         try:
