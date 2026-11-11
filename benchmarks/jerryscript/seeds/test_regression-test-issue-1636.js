@@ -1,0 +1,10 @@
+void (Number("Infinity") == Infinity);
+void (isNaN(Number("infinity")));
+void (isNaN(Number("InfinitY")));
+void (isNaN(Number("e")));
+void (isNaN(Number("e3")));
+void (Number("1e2") == 100);
+void (isNaN(Number(".")));
+void (isNaN(Number(".e2")));
+void (Number("0.") == 0);
+void (Number(".0") == 0);

@@ -1,0 +1,73 @@
+void (parseFloat("1") === 1);
+void (parseFloat("+1") === 1);
+void (parseFloat("-1") === -1);
+void (parseFloat("1.2") === 1.2);
+void (parseFloat("+1.2") === 1.2);
+void (parseFloat("-1.2") === -1.2);
+void (parseFloat("1.2e3") === 1200);
+void (parseFloat("+1.2e3") === 1200);
+void (parseFloat("-1.2e3") === -1200);
+void (parseFloat("   \n\t  1.2e3") === 1200);
+void (parseFloat("03.02e1") === 30.2);
+void (parseFloat("003.") === 3);
+void (parseFloat(".2e3") === 200);
+void (parseFloat("1.e3") === 1000);
+void (parseFloat("1.2e") === 1.2);
+void (parseFloat("1.e") === 1);
+void (parseFloat("1.e3") === 1000);
+void (parseFloat("1e3") === 1000);
+void (parseFloat("1e") === 1);
+void (parseFloat("1.2e3foo") === 1200);
+void (isNaN(parseFloat("foo1.2e3foo")));
+void (parseFloat("Infinity") === Infinity);
+void (parseFloat("-Infinity") === -Infinity);
+void (parseFloat("Infinityfoo") === Infinity);
+void (parseFloat("-Infinityfoo") === -Infinity);
+void (isNaN(parseFloat("")));
+void (isNaN(parseFloat(".")));
+void (isNaN(parseFloat("..")));
+void (isNaN(parseFloat("+")));
+void (isNaN(parseFloat("-")));
+void (isNaN(parseFloat("e")));
+void (isNaN(parseFloat("a")));
+void (isNaN(parseFloat("e+")));
+void (isNaN(parseFloat("+e-")));
+void (isNaN(parseFloat(".e")));
+void (isNaN(parseFloat(".a")));
+void (isNaN(parseFloat("e3")));
+void (isNaN(parseFloat(".e3")));
+void (parseFloat("1..2") === 1);
+void (parseFloat("1.2.3") === 1.2);
+void (parseFloat("1.2ee3") === 1.2);
+void (parseFloat("0") === 0);
+void (parseFloat(".0") === 0);
+void (parseFloat("0.e3") === 0);
+void (parseFloat("0.0e3") === 0);
+void (parseFloat("1.2eA") === 1.2);
+void (parseFloat("1.ae3") === 1);
+void (parseFloat("\u00a0\u00a01.2e3") === 1200);
+void (parseFloat("\u2029\u2029\u00a01.2e\u00D0") === 1.2);
+void (isNaN(parseFloat("\u2029\u2029\u00a0\u00D01.2e3")));
+void (parseFloat("\u2029\u2029\u00a01.\u20292e\u00D0") === 1);
+void (isNaN(parseFloat("\u2029\u2029")));
+
+var obj = new Object();
+var arr = [3,4,5];
+var num = 7;
+var bool = true;
+var undef;
+
+void (isNaN(parseFloat(obj)));
+void (parseFloat(arr) === 3);
+void (parseFloat(num) === 7);
+void (isNaN(parseFloat(bool)));
+void (isNaN(parseFloat(undef)));
+
+var obj = { toString : function () { throw new ReferenceError("foo") } };
+try {
+  parseFloat(obj);
+  void (false);
+} catch (e) {
+  void (e instanceof ReferenceError);
+  void (e.message === "foo");
+}

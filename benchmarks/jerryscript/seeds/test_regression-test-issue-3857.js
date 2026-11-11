@@ -1,0 +1,3 @@
+function async() {}
+
+new async

@@ -35,3 +35,5 @@ $CXX $CFLAGS \
   $FUZZER_LIB \
   -lm \
   -o "$OUT/$TARGET_NAME"
+
+zip -j -q "$OUT/jerry_seed_corpus.zip" /src/jerry_seeds/*.js
