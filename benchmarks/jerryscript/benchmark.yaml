@@ -1,5 +1,8 @@
 benchmark: jerryscript
 fuzz_targets:
+  # The native variant of the Grammarinator fuzzers (GRAMMAR_SOURCE: native) generates from the
+  # JavaScript grammar of grammars-v4 (c306207) as published, in its Python target form
+  # (grammarinator/grammars-v4/), and separates the tokens by single spaces.
   jerry:
     input_mode: in_process
     timeout_s: 1
@@ -19,6 +22,16 @@ fuzz_targets:
               - grammarinator/generate/JavaScriptParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator/JerryscriptSerializer.hpp
             GRAMMARINATOR_CONFIG: grammarinator/JerryscriptConfig.hpp
+            GRAMMARINATOR_NATIVE_RULE: program
+            GRAMMARINATOR_NATIVE_PARSER_GRAMMARS:
+              - grammarinator/grammars-v4/JavaScriptLexer.g4
+              - grammarinator/grammars-v4/JavaScriptParser.g4
+              - grammarinator/grammars-v4/JavaScriptLexerBase.py
+              - grammarinator/grammars-v4/JavaScriptParserBase.py
+            GRAMMARINATOR_NATIVE_GENERATOR_GRAMMARS:
+              - grammarinator/grammars-v4/JavaScriptLexer.g4
+              - grammarinator/grammars-v4/JavaScriptParser.g4
+            GRAMMARINATOR_NATIVE_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
         runtime:
           env:
             GRAFL_MAX_DEPTH: 45
@@ -37,6 +50,16 @@ fuzz_targets:
               - grammarinator/generate/JavaScriptParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator/JerryscriptSerializer.hpp
             GRAMMARINATOR_CONFIG: grammarinator/JerryscriptConfig.hpp
+            GRAMMARINATOR_NATIVE_RULE: program
+            GRAMMARINATOR_NATIVE_PARSER_GRAMMARS:
+              - grammarinator/grammars-v4/JavaScriptLexer.g4
+              - grammarinator/grammars-v4/JavaScriptParser.g4
+              - grammarinator/grammars-v4/JavaScriptLexerBase.py
+              - grammarinator/grammars-v4/JavaScriptParserBase.py
+            GRAMMARINATOR_NATIVE_GENERATOR_GRAMMARS:
+              - grammarinator/grammars-v4/JavaScriptLexer.g4
+              - grammarinator/grammars-v4/JavaScriptParser.g4
+            GRAMMARINATOR_NATIVE_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
         runtime:
           args:
             - -ignore_remaining_args=1
@@ -56,6 +79,16 @@ fuzz_targets:
               - grammarinator/generate/JavaScriptParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator/JerryscriptSerializer.hpp
             GRAMMARINATOR_CONFIG: grammarinator/JerryscriptConfig.hpp
+            GRAMMARINATOR_NATIVE_RULE: program
+            GRAMMARINATOR_NATIVE_PARSER_GRAMMARS:
+              - grammarinator/grammars-v4/JavaScriptLexer.g4
+              - grammarinator/grammars-v4/JavaScriptParser.g4
+              - grammarinator/grammars-v4/JavaScriptLexerBase.py
+              - grammarinator/grammars-v4/JavaScriptParserBase.py
+            GRAMMARINATOR_NATIVE_GENERATOR_GRAMMARS:
+              - grammarinator/grammars-v4/JavaScriptLexer.g4
+              - grammarinator/grammars-v4/JavaScriptParser.g4
+            GRAMMARINATOR_NATIVE_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
         runtime:
           args:
             - --max-depth=45

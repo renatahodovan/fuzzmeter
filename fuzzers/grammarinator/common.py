@@ -24,6 +24,7 @@ from typing import Any
 from fuzzmeter.resources.instrumentation import utils
 
 GRAMMARINATOR_DIR = Path('/grammarinator')
+NATIVE_PREFIX = 'GRAMMARINATOR_NATIVE_'
 LOG = logging.getLogger(__name__)
 
 
@@ -31,7 +32,23 @@ def _build_env_cfg() -> dict[str, Any]:
     data = utils.get_build_env() or {}
     if not isinstance(data, dict):
         raise TypeError('Build.env must be a mapping')
+    if data.get('GRAMMAR_SOURCE', 'antlr') == 'native':
+        return native_cfg(data)
     return data
+
+
+def native_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
+    '''Return the build env of the native (stock) grammar of the fuzz target.
+
+    The GRAMMARINATOR_NATIVE_* settings of the fuzz target replace all of its GRAMMARINATOR_*
+    settings: the serializer, config header and the other helpers of the adapted grammar do not
+    belong to the stock grammar.
+    '''
+    native = {f'GRAMMARINATOR_{key.removeprefix(NATIVE_PREFIX)}': value
+              for key, value in cfg.items() if key.startswith(NATIVE_PREFIX)}
+    if not native:
+        raise RuntimeError(f'GRAMMAR_SOURCE native needs {NATIVE_PREFIX}* settings for the fuzz target')
+    return {**{key: value for key, value in cfg.items() if not key.startswith('GRAMMARINATOR_')}, **native}
 
 
 def as_list(value: Any) -> list[str]:

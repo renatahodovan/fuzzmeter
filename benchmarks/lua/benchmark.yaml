@@ -1,5 +1,9 @@
 benchmark: lua
 fuzz_targets:
+  # The Grammarinator fuzzers generate from grammarinator/LuaLexer.g4 and LuaParser.g4, the Lua grammar
+  # of grammars-v4 adapted to the Lua of the fuzz target. Their native variant (GRAMMAR_SOURCE: native)
+  # generates from the grammar of grammars-v4 as published, in its Python target form
+  # (grammarinator/grammars-v4/), and separates the tokens by single spaces.
   fuzz_lua:
     input_mode: in_process
     timeout_s: 1
@@ -19,6 +23,16 @@ fuzz_targets:
               - grammarinator/LuaParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
             GRAMMARINATOR_CONFIG: grammarinator/LuaConfig.hpp
+            GRAMMARINATOR_NATIVE_RULE: start_
+            GRAMMARINATOR_NATIVE_PARSER_GRAMMARS:
+              - grammarinator/grammars-v4/LuaLexer.g4
+              - grammarinator/grammars-v4/LuaParser.g4
+              - grammarinator/grammars-v4/LuaLexerBase.py
+              - grammarinator/grammars-v4/LuaParserBase.py
+            GRAMMARINATOR_NATIVE_GENERATOR_GRAMMARS:
+              - grammarinator/grammars-v4/LuaLexer.g4
+              - grammarinator/grammars-v4/LuaParser.g4
+            GRAMMARINATOR_NATIVE_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
         runtime:
           env:
             GRAFL_MAX_DEPTH: 40
@@ -37,6 +51,16 @@ fuzz_targets:
               - grammarinator/LuaParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
             GRAMMARINATOR_CONFIG: grammarinator/LuaConfig.hpp
+            GRAMMARINATOR_NATIVE_RULE: start_
+            GRAMMARINATOR_NATIVE_PARSER_GRAMMARS:
+              - grammarinator/grammars-v4/LuaLexer.g4
+              - grammarinator/grammars-v4/LuaParser.g4
+              - grammarinator/grammars-v4/LuaLexerBase.py
+              - grammarinator/grammars-v4/LuaParserBase.py
+            GRAMMARINATOR_NATIVE_GENERATOR_GRAMMARS:
+              - grammarinator/grammars-v4/LuaLexer.g4
+              - grammarinator/grammars-v4/LuaParser.g4
+            GRAMMARINATOR_NATIVE_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
         runtime:
           args:
             - -ignore_remaining_args=1
@@ -56,6 +80,16 @@ fuzz_targets:
               - grammarinator/LuaParser.g4
             GRAMMARINATOR_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
             GRAMMARINATOR_CONFIG: grammarinator/LuaConfig.hpp
+            GRAMMARINATOR_NATIVE_RULE: start_
+            GRAMMARINATOR_NATIVE_PARSER_GRAMMARS:
+              - grammarinator/grammars-v4/LuaLexer.g4
+              - grammarinator/grammars-v4/LuaParser.g4
+              - grammarinator/grammars-v4/LuaLexerBase.py
+              - grammarinator/grammars-v4/LuaParserBase.py
+            GRAMMARINATOR_NATIVE_GENERATOR_GRAMMARS:
+              - grammarinator/grammars-v4/LuaLexer.g4
+              - grammarinator/grammars-v4/LuaParser.g4
+            GRAMMARINATOR_NATIVE_SERIALIZER: grammarinator::runtime::SimpleSpaceSerializer
         runtime:
           args:
             - --max-depth=40
