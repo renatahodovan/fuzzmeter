@@ -117,7 +117,11 @@ fuzz_targets:
             # The automaton of the stack limit 5 does not fit in the memory of a trial
             # (it does not even fit in 7 GB to build); 4 gives 135 MB, 1.9 GB once loaded.
             GRAMATRON_STACK_LIMIT: 4
-            GRAMATRON_NATIVE_GRAMMAR: /atnwalk-grammars/gramatron/Lua_automata.json
+            # Gramatron ships no Lua grammar; the native one is the Gramatron grammar of the ATNwalk
+            # evaluation, built with its scripts, but with the stack limit 5 instead of its 3 (234
+            # states instead of 16, 1.9 MB).
+            GRAMATRON_NATIVE_GRAMMAR: /atnwalk-grammars/gramatron/Lua.json
+            GRAMATRON_NATIVE_STACK_LIMIT: 5
       atnwalk:
         build:
           env:
