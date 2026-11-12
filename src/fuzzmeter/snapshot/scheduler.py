@@ -17,7 +17,7 @@ import time
 
 from collections import deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..db import DB
@@ -83,6 +83,7 @@ class SnapshotScheduler:
 
         self._active: dict[str, TrialInstance] = {}
         self._campaign_trials: dict[str, TrialInstance] = {}
+        self._trial_cpus: dict[str, str] = {}
         self._next_periodic_ts: dict[str, int] = {}
         self._completed: deque[tuple[TrialInstance, int]] = deque()
         self._stop = False
@@ -106,14 +107,16 @@ class SnapshotScheduler:
 
         self._resource_telemetry = ResourceTelemetryCollector()
 
-    def register(self, trial: TrialInstance) -> None:
-        '''Register an active trial for future snapshots.'''
+    def register(self, trial: TrialInstance, *, cpus: str | None = None) -> None:
+        '''Register an active trial, and the CPUs it is pinned to, for future snapshots.'''
         trial_key = trial.config.trial_key
         next_due_ts = trial.start_ts + self.every_seconds
         campaign_end_ts = trial.start_ts + self.campaign_seconds
         with self._lock:
             self._active[trial_key] = trial
             self._campaign_trials[trial_key] = trial
+            if cpus:
+                self._trial_cpus[trial_key] = cpus
             if next_due_ts < campaign_end_ts:
                 self._next_periodic_ts[trial_key] = next_due_ts
             else:
@@ -228,12 +231,22 @@ class SnapshotScheduler:
         with self._lock:
             return len(self._active)
 
-    def _tick_jobs(self) -> int:
-        '''Return the tick's job budget after reclaiming final-wave trial slots.'''
+    def _tick_resources(self) -> tuple[int, DockerRuntime]:
+        '''Return the tick's job budget and measurement runtime after reclaiming final-wave trial slots.
+
+        Once the last trial has started, no trial takes the slot of a finished one again, so the
+        measurement gets its jobs and also the CPUs it was pinned to; more jobs on the same CPUs
+        would only share them.
+        '''
         with self._lock:
-            if self.total_trials and len(self._campaign_trials) == self.total_trials:
-                return max(self.jobs, self.parallel_jobs - len(self._active))
-        return self.jobs
+            if not self.total_trials or len(self._campaign_trials) < self.total_trials:
+                return self.jobs, self.docker_runtime
+            jobs = max(self.jobs, self.parallel_jobs - len(self._active))
+            freed_cpus = [cpus for key, cpus in self._trial_cpus.items() if key not in self._active]
+        measurement_cpus = self.docker_runtime.measurement_cpus
+        if not measurement_cpus or not freed_cpus:
+            return jobs, self.docker_runtime
+        return jobs, replace(self.docker_runtime, measurement_cpus=','.join([measurement_cpus, *freed_cpus]))
 
     def _update_run_progress(self, *, now_ts: int) -> None:
         '''Refresh campaign and current-wave progress from registered trials.'''
@@ -359,7 +372,7 @@ class SnapshotScheduler:
         campaign coverage of a case is merged once per pass rather than once per tick.
         '''
         last = items[-1]
-        jobs = self._tick_jobs()
+        jobs, docker_runtime = self._tick_resources()
         render_heavy = any(item.render_heavy for item in items)
         write_export = render_heavy or (
             self.coverage_export_every > 0
@@ -370,7 +383,7 @@ class SnapshotScheduler:
         snapshots = collect_snapshots(
             db_path=self.db_path,
             run_id=self.run_id,
-            docker_runtime=self.docker_runtime,
+            docker_runtime=docker_runtime,
             due=[(trial, item.tick_idx, item.end_ts) for item in items for trial in item.trials],
             replay_mode=replay_mode,
             jobs=jobs,
@@ -388,7 +401,7 @@ class SnapshotScheduler:
                 snapshots=snapshots,
                 # Trials only join the campaign, so the latest tick knows all of them.
                 campaign_trials=last.campaign_trials,
-                docker_runtime=self.docker_runtime,
+                docker_runtime=docker_runtime,
                 write_export=write_export,
                 progress=self._progress,
             )

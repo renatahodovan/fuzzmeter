@@ -150,7 +150,7 @@ class _SchedulerStub:
         self.stop_calls = 0
         self.failure: BaseException | None = None
 
-    def register(self, trial: TrialInstance) -> None:
+    def register(self, trial: TrialInstance, *, cpus: str | None = None) -> None:
         self.registered.append(trial)
 
     def run_loop(self) -> None:
@@ -671,6 +671,49 @@ class RunnerLoopTest(unittest.TestCase):
         self.assertEqual('failed_measurement', status)
         container.stop.assert_called_once()
         scheduler.unregister.assert_called_once_with(config.trial_key, completed=False)
+
+    def test_final_wave_measures_on_the_cpus_of_the_finished_trials(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            first = _create_trial_instance(root=root, db_path=db_path, start_ts=100, rep_idx=0)
+            second = _create_trial_instance(root=root, db_path=db_path, start_ts=100, rep_idx=1)
+            scheduler = SnapshotScheduler(
+                db_path=db_path,
+                run_dir=root,
+                run_id='run',
+                campaign_seconds=300,
+                every_seconds=60,
+                docker_runtime=DockerRuntime(fuzzer_dirs={}, out_src=str(root), run_user='1000:1000',
+                                             run_id='run', memory=None, memory_swap=None, measurement_cpus='0,5'),
+                jobs=1,
+                parallel_jobs=3,
+                total_trials=2,
+                trial_workers=2,
+            )
+            item = SnapshotData(tick_idx=1, end_ts=160, render_heavy=False, trials=(second,),
+                                campaign_trials=(first, second))
+            measured_with = []
+
+            def _collect(**kwargs):
+                measured_with.append((kwargs['jobs'], kwargs['docker_runtime'].measurement_cpus))
+                return []
+
+            db = DB.open(db_path)
+            try:
+                with patch('fuzzmeter.snapshot.scheduler.collect_snapshots', side_effect=_collect):
+                    scheduler.register(first, cpus='1')
+                    scheduler._process_tick(db=db, items=[item], replay_mode=False)
+                    scheduler.register(second, cpus='2')
+                    scheduler._process_tick(db=db, items=[item], replay_mode=False)
+                    scheduler.unregister(first.config.trial_key, completed=True)
+                    scheduler._process_tick(db=db, items=[item], replay_mode=False)
+            finally:
+                db.close()
+
+        # A slot freed before the last trial starts goes to a later trial, so only the last wave
+        # hands the CPUs of its finished trials to the measurement, together with their jobs.
+        self.assertEqual([(1, '0,5'), (1, '0,5'), (2, '0,5,1')], measured_with)
 
     def test_process_tick_creates_tick_snapshot_and_runs_snapshot_work(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

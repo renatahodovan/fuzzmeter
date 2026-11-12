@@ -214,7 +214,8 @@ def _run_live_experiment(
         # A trial gets the first logical CPU of each of its physical cores, so no other trial
         # shares them through their hyperthreads, and only as many trials run as there are cores.
         # The measurement gets the first cores, one for each snapshot job, with all their
-        # hyperthreads, so that it neither slows the trials down nor waits for them.
+        # hyperthreads, so that it neither slows the trials down nor waits for them. Once the last
+        # trial has started, the scheduler adds the cores of the finished trials to these.
         cores = physical_cores()
         if snap_jobs:
             measurement_cores, cores = cores[:snap_jobs], cores[snap_jobs:]

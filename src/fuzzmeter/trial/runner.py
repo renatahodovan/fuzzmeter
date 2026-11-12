@@ -83,7 +83,7 @@ def run_one_trial(
     )
     log_proc: subprocess.Popen[str] | None = None
     if scheduler is not None:
-        scheduler.register(trial)
+        scheduler.register(trial, cpus=cpus)
     status: str | None = None
     started = False
     stopped = False
