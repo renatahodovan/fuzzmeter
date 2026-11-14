@@ -42,7 +42,7 @@ document
     ;
 
 prolog
-    : xmlDecl? misc* (DOCTYPE misc*)?
+    : xmlDecl? misc* (doctypedecl misc*)?
     ;
 
 /** XMLDeclOpen consumes the required whitespace after the target. */
@@ -96,4 +96,99 @@ misc
     : COMMENT
     | pi
     | SEA_WS
+    ;
+
+/** The internal subset, read declaration by declaration, so that a parsed declaration is a tree
+ *  that a generator can rebuild and mutate. The keywords (EMPTY, CDATA, SYSTEM, NDATA, ...) are
+ *  names for the parser. */
+doctypedecl
+    : DOCTYPE S Name (S externalID)? S? (SUBSET_OPEN intSubset SUBSET_CLOSE S?)? CLOSE
+    ;
+
+externalID
+    : Name S STRING (S STRING)?
+    ;
+
+intSubset
+    : (markupdecl | PEReference | S)*
+    ;
+
+markupdecl
+    : elementdecl
+    | attlistDecl
+    | entityDecl
+    | notationDecl
+    | pi
+    | COMMENT
+    ;
+
+elementdecl
+    : ELEMENT_DECL S Name S contentspec S? CLOSE
+    ;
+
+contentspec
+    : Name
+    | PEReference
+    | mixed
+    | children
+    ;
+
+mixed
+    : LPAREN S? PCDATA (S? PIPE S? (Name | PEReference))* S? RPAREN STAR
+    | LPAREN S? PCDATA S? RPAREN
+    ;
+
+children
+    : (choice | seq) (QUESTION | STAR | PLUS)?
+    ;
+
+cp
+    : (Name | PEReference | choice | seq) (QUESTION | STAR | PLUS)?
+    ;
+
+choice
+    : LPAREN S? cp (S? PIPE S? cp)+ S? RPAREN
+    ;
+
+seq
+    : LPAREN S? cp (S? COMMA S? cp)* S? RPAREN
+    ;
+
+attlistDecl
+    : ATTLIST_DECL S Name attDef* S? CLOSE
+    ;
+
+attDef
+    : S Name S attType S defaultDecl
+    | S PEReference
+    ;
+
+attType
+    : Name
+    | Name S enumeration
+    | enumeration
+    | PEReference
+    ;
+
+enumeration
+    : LPAREN S? Name (S? PIPE S? Name)* S? RPAREN
+    ;
+
+defaultDecl
+    : REQUIRED
+    | IMPLIED
+    | (FIXED S)? STRING
+    ;
+
+entityDecl
+    : ENTITY_DECL S (PERCENT S)? Name S entityDef S? CLOSE
+    ;
+
+entityDef
+    : STRING
+    | externalID (S Name S Name)?
+    ;
+
+notationDecl
+    : NOTATION_DECL S Name S externalID S? CLOSE
     ;

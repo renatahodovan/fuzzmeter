@@ -60,17 +60,19 @@ fragment DefaultHexDigit: [a-fA-F0-9];
 BOM     : '\uFEFF';
 COMMENT : '<!--' .*? '-->';
 CDATA   : '<![CDATA[' .*? ']]>';
-/** Keep a document type declaration as one token. libxml2 parses its
- *  internal subset, including entity declarations, before document content.
- */
-DOCTYPE
-    : '<!DOCTYPE' ( ~[>'"[] | '"' ~["]* '"' | '\'' ~[']* '\'' )*
-      ('[' ( '<!--' .*? '-->' | '<?' .*? '?>' | '"' ~["]* '"'
-            | '\'' ~[']* '\'' | ~["'\]] )* ']' [ \t\r\n]*)? '>'
-    ;
+/** The document type declaration, whose internal subset libxml2 parses, entity declarations
+ *  included, before the content of the document. */
+DOCTYPE : '<!DOCTYPE' -> pushMode(DOCTYPE_DECL);
+/** The literal alternatives are the general entities that the generated declarations declare; they
+ *  are references like any other for the parser. */
 EntityRef
     : '&' ('amp' | 'lt' | 'gt' | 'apos' | 'quot') ';'
     | '&' DefaultNameStartChar DefaultNameChar* ';'
+    | '&a;'
+    | '&b;'
+    | '&c;'
+    | '&d;'
+    | '&e;'
     ;
 CharRef : '&#' [0-9]+ ';' | '&#x' DefaultHexDigit+ ';';
 SEA_WS  : [ \t\r\n]+;
@@ -89,8 +91,246 @@ SPECIAL_CLOSE : '?>' -> popMode; // close <?xml...?>
 SLASH_CLOSE   : '/>' -> popMode;
 SLASH         : '/';
 EQUALS        : '=';
-STRING        : '"' ~[<"]* '"' | '\'' ~[<']* '\'';
-Name          : NameStartChar NameChar*;
+/** The literal alternatives of STRING and Name are the vocabulary that libxml2 gives a meaning to
+ *  beyond the syntax: the namespaces and the names of XML Schema, RELAX NG, XInclude and the xml
+ *  prefix, the types and values of their attributes, and a few short names that the generated
+ *  declarations, references and identifiers share. The parser reads them as any other string or
+ *  name; a generator writes them. */
+STRING
+    : '"' ~[<"]* '"'
+    | '\'' ~[<']* '\''
+    | '"http://www.w3.org/2001/XMLSchema"'
+    | '"http://www.w3.org/2001/XMLSchema-instance"'
+    | '"http://relaxng.org/ns/structure/1.0"'
+    | '"http://www.w3.org/2001/XInclude"'
+    | '"http://www.w3.org/2003/XInclude"'
+    | '"http://www.w3.org/XML/1998/namespace"'
+    | '"http://www.w3.org/2001/XMLSchema-datatypes"'
+    | '"urn:a"'
+    | '"urn:b"'
+    | '""'
+    | '"xs:string"'
+    | '"xs:int"'
+    | '"xs:integer"'
+    | '"xs:decimal"'
+    | '"xs:boolean"'
+    | '"xs:date"'
+    | '"xs:dateTime"'
+    | '"xs:time"'
+    | '"xs:duration"'
+    | '"xs:double"'
+    | '"xs:float"'
+    | '"xs:anyURI"'
+    | '"xs:QName"'
+    | '"xs:ID"'
+    | '"xs:IDREF"'
+    | '"xs:IDREFS"'
+    | '"xs:NMTOKEN"'
+    | '"xs:token"'
+    | '"xs:language"'
+    | '"xs:hexBinary"'
+    | '"xs:base64Binary"'
+    | '"xs:positiveInteger"'
+    | '"xs:nonNegativeInteger"'
+    | '"xs:anyType"'
+    | '"xs:anySimpleType"'
+    | '"string"'
+    | '"token"'
+    | '"int"'
+    | '"integer"'
+    | '"decimal"'
+    | '"boolean"'
+    | '"double"'
+    | '"date"'
+    | '"unbounded"'
+    | '"0"'
+    | '"1"'
+    | '"2"'
+    | '"-1"'
+    | '"10"'
+    | '"true"'
+    | '"false"'
+    | '"qualified"'
+    | '"unqualified"'
+    | '"required"'
+    | '"optional"'
+    | '"prohibited"'
+    | '"lax"'
+    | '"skip"'
+    | '"strict"'
+    | '"##any"'
+    | '"##other"'
+    | '"##local"'
+    | '"##targetNamespace"'
+    | '"#all"'
+    | '"extension"'
+    | '"restriction"'
+    | '"substitution"'
+    | '"preserve"'
+    | '"default"'
+    | '"en"'
+    | '"xml"'
+    | '"text"'
+    | '"choice"'
+    | '"interleave"'
+    | '"a"'
+    | '"b"'
+    | '"c"'
+    | '"root"'
+    | '"a b"'
+    | '"."'
+    | '"@a"'
+    | '"a/b"'
+    | '".//a"'
+    | '"[a-z]+"'
+    | '"\\d+"'
+    | '"&a;"'
+    | '"&#60;"'
+    | '"&lt;"'
+    | '"xpointer(/)"'
+    | '"xpointer(//a)"'
+    | '"element(/1)"'
+    | '"element(/1/1)"'
+    ;
+Name
+    : NameStartChar NameChar*
+    | 'a'
+    | 'b'
+    | 'c'
+    | 'd'
+    | 'e'
+    | 'root'
+    | 'doc'
+    | 'item'
+    | 'xml:lang'
+    | 'xml:space'
+    | 'xml:base'
+    | 'xml:id'
+    | 'xmlns'
+    | 'xmlns:xs'
+    | 'xmlns:xsd'
+    | 'xmlns:xsi'
+    | 'xmlns:xi'
+    | 'xmlns:a'
+    | 'xmlns:b'
+    | 'a:a'
+    | 'a:b'
+    | 'b:a'
+    | 'xsi:type'
+    | 'xsi:nil'
+    | 'xsi:schemaLocation'
+    | 'xsi:noNamespaceSchemaLocation'
+    | 'xi:include'
+    | 'xi:fallback'
+    | 'href'
+    | 'parse'
+    | 'xpointer'
+    | 'encoding'
+    | 'accept'
+    | 'accept-language'
+    | 'xs:schema'
+    | 'xs:element'
+    | 'xs:attribute'
+    | 'xs:complexType'
+    | 'xs:simpleType'
+    | 'xs:sequence'
+    | 'xs:choice'
+    | 'xs:all'
+    | 'xs:group'
+    | 'xs:attributeGroup'
+    | 'xs:any'
+    | 'xs:anyAttribute'
+    | 'xs:restriction'
+    | 'xs:extension'
+    | 'xs:simpleContent'
+    | 'xs:complexContent'
+    | 'xs:enumeration'
+    | 'xs:pattern'
+    | 'xs:length'
+    | 'xs:minLength'
+    | 'xs:maxLength'
+    | 'xs:minInclusive'
+    | 'xs:maxInclusive'
+    | 'xs:minExclusive'
+    | 'xs:maxExclusive'
+    | 'xs:totalDigits'
+    | 'xs:fractionDigits'
+    | 'xs:whiteSpace'
+    | 'xs:list'
+    | 'xs:union'
+    | 'xs:key'
+    | 'xs:keyref'
+    | 'xs:unique'
+    | 'xs:selector'
+    | 'xs:field'
+    | 'xs:import'
+    | 'xs:include'
+    | 'xs:redefine'
+    | 'xs:annotation'
+    | 'xs:documentation'
+    | 'xs:appinfo'
+    | 'xs:notation'
+    | 'name'
+    | 'type'
+    | 'ref'
+    | 'minOccurs'
+    | 'maxOccurs'
+    | 'base'
+    | 'value'
+    | 'use'
+    | 'default'
+    | 'fixed'
+    | 'targetNamespace'
+    | 'elementFormDefault'
+    | 'attributeFormDefault'
+    | 'mixed'
+    | 'abstract'
+    | 'nillable'
+    | 'substitutionGroup'
+    | 'processContents'
+    | 'namespace'
+    | 'xpath'
+    | 'refer'
+    | 'itemType'
+    | 'memberTypes'
+    | 'schemaLocation'
+    | 'final'
+    | 'block'
+    | 'form'
+    | 'id'
+    | 'version'
+    | 'blockDefault'
+    | 'finalDefault'
+    | 'public'
+    | 'system'
+    | 'grammar'
+    | 'start'
+    | 'define'
+    | 'parentRef'
+    | 'externalRef'
+    | 'include'
+    | 'element'
+    | 'attribute'
+    | 'group'
+    | 'interleave'
+    | 'choice'
+    | 'optional'
+    | 'zeroOrMore'
+    | 'oneOrMore'
+    | 'list'
+    | 'empty'
+    | 'text'
+    | 'notAllowed'
+    | 'data'
+    | 'param'
+    | 'except'
+    | 'anyName'
+    | 'nsName'
+    | 'div'
+    | 'ns'
+    | 'datatypeLibrary'
+    | 'combine'
+    ;
 /** A name with bytes that are not UTF-8, in a document of another encoding, which the parser reads
  *  as UTF-8 with them escaped (a byte B is U+DC00 + B). It is a Name for the parser, and no
  *  generated name has such a character. */
@@ -120,6 +360,56 @@ fragment NameStartChar:
     | '\uFDF0' ..'\uFFFD'
     | '\u{10000}' ..'\u{EFFFF}'
 ;
+
+// ----------------- The document type declaration ---------------------
+mode DOCTYPE_DECL;
+
+DOCTYPE_CLOSE  : '>' -> type(CLOSE), popMode;
+SUBSET_OPEN    : '[' -> pushMode(INT_SUBSET);
+DOCTYPE_S      : [ \t\r\n]+ -> type(S);
+DOCTYPE_STRING : ('"' ~["]* '"' | '\'' ~[']* '\'') -> type(STRING);
+DOCTYPE_NAME   : (NameStartChar | RawByte) (NameChar | RawByte)* -> type(Name);
+
+// ----------------- Its internal subset ---------------------
+mode INT_SUBSET;
+
+SUBSET_CLOSE   : ']' -> popMode;
+SUBSET_S       : [ \t\r\n]+ -> type(S);
+SUBSET_COMMENT : '<!--' .*? '-->' -> type(COMMENT);
+SUBSET_PI      : '<?' DefaultNameStartChar DefaultNameChar* -> type(SPECIAL_OPEN), pushMode(PROC_INSTR);
+ELEMENT_DECL   : '<!ELEMENT' -> pushMode(MARKUP_DECL);
+ATTLIST_DECL   : '<!ATTLIST' -> pushMode(MARKUP_DECL);
+ENTITY_DECL    : '<!ENTITY' -> pushMode(MARKUP_DECL);
+NOTATION_DECL  : '<!NOTATION' -> pushMode(MARKUP_DECL);
+/** The literal alternatives are the parameter entities that the generated declarations declare. */
+PEReference
+    : '%' DefaultNameStartChar DefaultNameChar* ';'
+    | '%a;'
+    | '%b;'
+    | '%c;'
+    ;
+
+// ----------------- A markup declaration of the internal subset ---------------------
+mode MARKUP_DECL;
+
+DECL_CLOSE     : '>' -> type(CLOSE), popMode;
+DECL_S         : [ \t\r\n]+ -> type(S);
+DECL_STRING    : ('"' ~["]* '"' | '\'' ~[']* '\'') -> type(STRING);
+DECL_PEREF     : '%' (NameStartChar | RawByte) (NameChar | RawByte)* ';' -> type(PEReference);
+PERCENT        : '%';
+LPAREN         : '(';
+RPAREN         : ')';
+PIPE           : '|';
+COMMA          : ',';
+QUESTION       : '?';
+STAR           : '*';
+PLUS           : '+';
+PCDATA         : '#PCDATA';
+REQUIRED       : '#REQUIRED';
+IMPLIED        : '#IMPLIED';
+FIXED          : '#FIXED';
+/** Names, name tokens and the keywords of the declarations (EMPTY, CDATA, SYSTEM, ...). */
+DECL_NAME      : (NameChar | RawByte)+ -> type(Name);
 
 // ----------------- Handle <? ... ?> ---------------------
 mode PROC_INSTR;

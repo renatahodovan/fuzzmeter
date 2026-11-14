@@ -60,15 +60,15 @@ fuzz_targets:
           args:
             - --max-depth=25
             - --max-tokens=667
-      # The BNF fuzzers generate from a variant of the generation grammar (grammarinator/generate_bnf)
-      # that also derives most seeds, see its header.
+      # The BNF fuzzers generate from the generation grammar of Grammarinator too, from which the
+      # parsed seeds derive (see its header).
       grammar_mutator:
         build:
           env:
             ANTLR_RULE: document
             ANTLR_GRAMMARS:
               - grammarinator/XMLLexer.g4
-              - grammarinator/generate_bnf/XMLParser.g4
+              - grammarinator/generate/XMLParser.g4
             ANTLR_PARSER_GRAMMARS:
               - grammarinator/XMLLexer.g4
               - grammarinator/XMLParser.g4
@@ -81,15 +81,16 @@ fuzz_targets:
               - grammarinator/XMLLexer.g4
               - grammarinator/gramatron/XMLParser.g4
             ANTLR_SPACES: false
-            # A deeper nesting than the default 5, at a small cost: 13 MB, 0.2 GB once loaded.
-            GRAMATRON_STACK_LIMIT: 7
+            # A deeper nesting than the default 5: only from 9 on does the automaton (65 MB) reach the
+            # deepest parts of the markup declarations, see the header of the variant.
+            GRAMATRON_STACK_LIMIT: 9
       atnwalk:
         build:
           env:
             ANTLR_RULE: document
             ANTLR_GRAMMARS:
               - grammarinator/XMLLexer.g4
-              - grammarinator/generate_bnf/XMLParser.g4
+              - grammarinator/generate/XMLParser.g4
             ANTLR_SPACES: false
       nautilus:
         build:
@@ -97,7 +98,7 @@ fuzz_targets:
             ANTLR_RULE: document
             ANTLR_GRAMMARS:
               - grammarinator/XMLLexer.g4
-              - grammarinator/generate_bnf/XMLParser.g4
+              - grammarinator/generate/XMLParser.g4
             ANTLR_SPACES: false
       libafl_nautilus:
         build:
@@ -105,7 +106,7 @@ fuzz_targets:
             ANTLR_RULE: document
             ANTLR_GRAMMARS:
               - grammarinator/XMLLexer.g4
-              - grammarinator/generate_bnf/XMLParser.g4
+              - grammarinator/generate/XMLParser.g4
             ANTLR_PARSER_GRAMMARS:
               - grammarinator/XMLLexer.g4
               - grammarinator/XMLParser.g4
