@@ -36,6 +36,12 @@ def run_fuzzer(input_corpus, output_corpus, target_binary, extra_flags=None):
 
     utils.apply_configured_env(utils.get_runtime_env())
     extra_flags = list(utils.get_runtime_args()) + list(extra_flags)
+    # The flags of libFuzzer that a campaign sets in FM_LIBFUZZER_FLAGS go after the flags of the
+    # fuzzer, which they override (the last one wins), but in front of an -ignore_remaining_args=1,
+    # after which libFuzzer reads no flag of its own.
+    ignore = '-ignore_remaining_args=1'
+    end = extra_flags.index(ignore) if ignore in extra_flags else len(extra_flags)
+    extra_flags[end:end] = os.environ.get('FM_LIBFUZZER_FLAGS', '').split()
     if not _has_timeout_flag(extra_flags):
         target_timeout_s = utils.get_fuzz_target_timeout_s(default=1.0)
         if target_timeout_s is not None:

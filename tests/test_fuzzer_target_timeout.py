@@ -84,6 +84,31 @@ class FuzzerTargetTimeoutTest(unittest.TestCase):
         self.assertIn('-timeout=9', command)
         self.assertNotIn('-timeout=3', command)
 
+    def test_libfuzzer_puts_campaign_flags_in_front_of_the_mutator_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            target = root / 'target'
+            target.write_text('', encoding='utf-8')
+            for args, expected in (
+                (['-mutate_depth=15', '-ignore_remaining_args=1', '-max_depth=25'],
+                 ['-mutate_depth=15', '-mutate_depth=5', '-max_len=0', '-ignore_remaining_args=1', '-max_depth=25']),
+                (['-mutate_depth=15'], ['-mutate_depth=15', '-mutate_depth=5', '-max_len=0']),
+            ):
+                with self.subTest(args=args), patch.dict(
+                    'os.environ',
+                    {
+                        'FUZZER': 'libfuzzer',
+                        'FM_FUZZ_TARGET_TIMEOUT': '1',
+                        'FM_FUZZER_RUNTIME_CONFIG_JSON': json.dumps({'args': args}),
+                        'FM_LIBFUZZER_FLAGS': '-mutate_depth=5 -max_len=0',
+                    },
+                    clear=True,
+                ), patch.object(libfuzzer_fuzzer, '_run_command') as check_output:
+                    libfuzzer_fuzzer.run_fuzzer(str(root / 'in'), str(root / 'out'), str(target))
+
+                command = check_output.call_args.args[0]
+                self.assertEqual(command[-len(expected):], expected)
+
     def test_afl_adds_target_timeout_in_milliseconds(self) -> None:
         with patch.dict(
             'os.environ',
