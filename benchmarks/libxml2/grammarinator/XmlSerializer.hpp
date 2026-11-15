@@ -17,20 +17,23 @@
 
 inline std::string XmlSerializer(const grammarinator::runtime::Rule* root) {
     using grammarinator::runtime::ParentRule;
+    using grammarinator::runtime::Rule;
     using grammarinator::runtime::UnlexerRule;
 
+    static const std::string attribute = "attribute";  // Compares faster with a name than a literal.
     std::string source;
     auto walk = [&](const auto& self, const grammarinator::runtime::Rule* node) -> void {
-        if (auto* token = dynamic_cast<const UnlexerRule*>(node)) {
+        if (node->type == Rule::UnlexerRuleType) {
+            auto* token = static_cast<const UnlexerRule*>(node);
             if (!token->src.empty() && token->src != "<EOF>") {
                 source += token->src;
             }
-        } else if (auto* parent = dynamic_cast<const ParentRule*>(node)) {
-            if (node->name == "attribute" &&
+        } else {
+            if (node->name == attribute &&
                 !source.empty() && !std::isspace(static_cast<unsigned char>(source.back()))) {
                 source += ' ';
             }
-            for (auto* child : parent->children) {
+            for (auto* child : static_cast<const ParentRule*>(node)->children) {
                 self(self, child);
             }
         }

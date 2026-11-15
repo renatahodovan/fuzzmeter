@@ -25,19 +25,21 @@ class RubySerializerTest(unittest.TestCase):
 namespace grammarinator::runtime {
 struct ParentRule;
 struct Rule {
-    explicit Rule(std::string name) : name(std::move(name)) {}
+    enum RuleType { UnlexerRuleType, UnparserRuleType };
+    Rule(RuleType type, std::string name) : type(type), name(std::move(name)) {}
     virtual ~Rule() = default;
+    RuleType type;
     std::string name;
     ParentRule* parent = nullptr;
 };
 struct UnlexerRule : Rule {
     UnlexerRule(std::string name, std::string src)
-        : Rule(std::move(name)), src(std::move(src)) {}
+        : Rule(UnlexerRuleType, std::move(name)), src(std::move(src)) {}
     std::string src;
 };
 struct ParentRule : Rule {
     ParentRule(std::string name, std::vector<Rule*> children)
-        : Rule(std::move(name)), children(std::move(children)) {
+        : Rule(UnparserRuleType, std::move(name)), children(std::move(children)) {
         for (auto* child : this->children) child->parent = this;
     }
     std::vector<Rule*> children;

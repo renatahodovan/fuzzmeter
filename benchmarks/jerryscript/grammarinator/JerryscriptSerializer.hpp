@@ -29,6 +29,11 @@ inline std::string JerryscriptSerializer(const Rule* root) {
         "!=", "#w", "%=", "&&", "&=", "**", "*=", "++", "+=", "--", "-=", "..", ".d", "/=", "/w", "<<", "<=",
         "==", "=>", ">=", ">>", "?.", "?=", "??", "^=", "d.", "dd", "dw", "w*", "wd", "ww", "|=", "||",
     };
+    // The rule names that the serializer looks for: a name compares faster with a string than with a literal.
+    static const std::string none, class_tail = "classTail", eos = "eos", expression_sequence = "expressionSequence",
+        multiplicative_expression = "singleExpression_MultiplicativeExpression", source_elements = "sourceElements",
+        statement_list = "statementList", template_string_atom = "TemplateStringAtom",
+        variable_statement = "variableStatement";
 
     auto char_class = [](char c) {
         unsigned char u = static_cast<unsigned char>(c);
@@ -42,15 +47,15 @@ inline std::string JerryscriptSerializer(const Rule* root) {
 
     // The trees have nodes without a name for the alternations and quantifiers in the rules.
     auto named = [](const Rule* node) {
-        return dynamic_cast<const UnlexerRule*>(node) || !node->name.empty();
+        return node->type == Rule::UnlexerRuleType || !node->name.empty();
     };
 
     // The statements of a program and of a block, and the elements of a class, start a new line, except the first
     // one: a class field and a statement without a semicolon end there.
     std::unordered_set<const Rule*> line_starts;
     auto mark_lines = [&](const auto& self, const Rule* node, const char* only, bool& first) -> void {
-        if (auto* parent = dynamic_cast<const ParentRule*>(node)) {
-            for (auto* child : parent->children) {
+        if (node->type != Rule::UnlexerRuleType) {
+            for (auto* child : static_cast<const ParentRule*>(node)->children) {
                 if (!named(child)) {
                     self(self, child, only, first);
                 } else if (!only || child->name == only) {
@@ -75,12 +80,12 @@ inline std::string JerryscriptSerializer(const Rule* root) {
         while (owner && owner->name.empty()) {
             owner = owner->parent;
         }
-        const std::string owner_name = owner ? owner->name : "";
+        const std::string& owner_name = owner ? owner->name : none;
 
         // The tokens of a template cannot be separated, the whitespace would be their text.
-        bool glued = previous && (previous->name == "TemplateStringAtom" || token->name == "TemplateStringAtom" ||
+        bool glued = previous && (previous->name == template_string_atom || token->name == template_string_atom ||
                                   token->src == "${");
-        if (owner_name == "singleExpression_MultiplicativeExpression") {
+        if (owner_name == multiplicative_expression) {
             separator = " ";
         }
         if (glued) {
@@ -89,12 +94,12 @@ inline std::string JerryscriptSerializer(const Rule* root) {
                    merging.contains(std::string{char_class(previous->src.back()), char_class(token->src.front())})) {
             separator = " ";
         }
-        src += separator + token->src;
+        src += separator;
+        src += token->src;
 
         separator.clear();
-        if ((owner_name == "expressionSequence" && token->src == ",") ||
-            (owner_name == "variableStatement" && token->src == "var") ||
-            owner_name == "singleExpression_MultiplicativeExpression") {
+        if ((owner_name == expression_sequence && token->src == ",") ||
+            (owner_name == variable_statement && token->src == "var") || owner_name == multiplicative_expression) {
             separator = " ";
         }
         previous = token;
@@ -104,12 +109,13 @@ inline std::string JerryscriptSerializer(const Rule* root) {
         if (line_starts.contains(node)) {
             separator = "\n";
         }
-        if (auto* token = dynamic_cast<const UnlexerRule*>(node)) {
-            write(token);
-        } else if (auto* parent = dynamic_cast<const ParentRule*>(node)) {
-            if (parent->name == "sourceElements" || parent->name == "statementList" || parent->name == "classTail") {
+        if (node->type == Rule::UnlexerRuleType) {
+            write(static_cast<const UnlexerRule*>(node));
+        } else {
+            auto* parent = static_cast<const ParentRule*>(node);
+            if (parent->name == source_elements || parent->name == statement_list || parent->name == class_tail) {
                 bool first = true;
-                mark_lines(mark_lines, parent, parent->name == "classTail" ? "classElement" : nullptr, first);
+                mark_lines(mark_lines, parent, parent->name == class_tail ? "classElement" : nullptr, first);
             }
             const size_t length = src.size();
             for (auto* child : parent->children) {
@@ -117,7 +123,7 @@ inline std::string JerryscriptSerializer(const Rule* root) {
             }
             // A statement that ends without a semicolon (in a seed) ends at a line break, also where no new statement
             // follows, as before the while of a do statement.
-            if (parent->name == "eos" && src.size() == length) {
+            if (parent->name == eos && src.size() == length) {
                 separator = "\n";
             }
         }

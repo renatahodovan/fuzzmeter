@@ -21,6 +21,7 @@
 
 inline std::string RubySerializer(const grammarinator::runtime::Rule* root) {
     using grammarinator::runtime::ParentRule;
+    using grammarinator::runtime::Rule;
     using grammarinator::runtime::UnlexerRule;
 
     static const std::unordered_set<std::string> glue_before = {
@@ -30,37 +31,42 @@ inline std::string RubySerializer(const grammarinator::runtime::Rule* root) {
         "LPAREN", "CMD_LPAREN", "LBRACK", "CMD_LBRACK", "DOT", "SAFE_DOT", "COLON2", "CMD_MINUS", "CMD_PLUS",
         "CMD_STAR", "CMD_DSTAR", "CMD_AMP", "CMD_COLON2", "CMD_DOT2", "CMD_DOT3", "!", "~"
     };
+    // The names that the serializer looks for: a name compares faster with a string than with a literal.
+    static const std::string none, assign = "=", def = "DEF", heredoc = "HEREDOC", invalid = "<INVALID>",
+        method_name = "methodName", nl = "NL", operator_method = "operatorMethod";
 
     std::string source;
-    std::string previous;
+    const std::string* previous = &none;
     const ParentRule* previous_owner = nullptr;
     auto walk = [&](const auto& self, const grammarinator::runtime::Rule* node) -> void {
-        if (auto* token = dynamic_cast<const UnlexerRule*>(node)) {
+        if (node->type == Rule::UnlexerRuleType) {
+            auto* token = static_cast<const UnlexerRule*>(node);
             if (token->src.empty() || token->src == "<EOF>") {
                 return;
             }
             const std::string& name = token->name;
-            const std::string& key = name.empty() || name == "<INVALID>" || name.rfind("T__", 0) == 0 ? token->src : name;
+            const std::string& key = name.empty() || name == invalid || name.rfind("T__", 0) == 0 ? token->src : name;
             const ParentRule* owner = token->parent;
             while (owner && owner->name.empty()) {
                 owner = owner->parent;
             }
-            bool glue = source.empty() || key == "NL" || previous == "NL" || (glue_after.contains(previous) && key != "=") ||
-                        (glue_before.contains(key) && previous != "DEF") ||
-                        (owner && owner->name == "operatorMethod" && owner == previous_owner) ||
-                        (owner && owner->name == "methodName" && key == "=");
+            bool glue = source.empty() || key == nl || *previous == nl ||
+                        (glue_after.contains(*previous) && key != assign) ||
+                        (glue_before.contains(key) && *previous != def) ||
+                        (owner && owner->name == operator_method && owner == previous_owner) ||
+                        (owner && owner->name == method_name && key == assign);
             if (!glue) {
                 source += ' ';
             }
             source += token->src;
-            if ((key == "NL" && token->src.find('#', token->src.rfind('\n')) != std::string::npos) ||
-                (key == "HEREDOC" && token->src.find('\n') != std::string::npos && token->src.back() != '\n')) {
+            if ((key == nl && token->src.find('#', token->src.rfind('\n')) != std::string::npos) ||
+                (key == heredoc && token->src.find('\n') != std::string::npos && token->src.back() != '\n')) {
                 source += '\n';
             }
-            previous = key;
+            previous = &key;
             previous_owner = owner;
-        } else if (auto* parent = dynamic_cast<const ParentRule*>(node)) {
-            for (auto* child : parent->children) {
+        } else {
+            for (auto* child : static_cast<const ParentRule*>(node)->children) {
                 self(self, child);
             }
         }
