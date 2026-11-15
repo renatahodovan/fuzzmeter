@@ -6,8 +6,6 @@ runtime:
     - -ignore_timeouts=1
     - -ignore_crashes=1
     - -cross_over=1
-    - -max_len=500000
-    - -mutate_depth=15
     - -detect_leaks=0
     - -create_missing_dirs=1
     # - -entropic=1

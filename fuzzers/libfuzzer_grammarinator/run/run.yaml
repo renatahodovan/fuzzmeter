@@ -1,4 +1,9 @@
 parent: libfuzzer
+runtime:
+  args:
+    # The encoded trees that libFuzzer passes to the mutator are much longer than the 4096 bytes
+    # to which libFuzzer limits the inputs without seeds.
+    - -max_len=500000
 source_dependencies:
   - grammarinator
 allowed_fuzz_targets:
