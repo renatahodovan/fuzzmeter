@@ -45,6 +45,8 @@ def fuzz(input_corpus: str, output_corpus: str, target_binary: str, input_mode: 
     wrapper.write_text(f'#!/bin/sh\nexport AFL_OLD_FORKSERVER=1\nexec {shlex.quote(target_binary)} -\n', encoding='utf-8')
     wrapper.chmod(0o755)
     timeout_ms = max(1, int(utils.get_fuzz_target_timeout_s(default=1.0) * 1000))
+    # The largest tree in nodes: the default of Nautilus, unless a campaign sets NAUTILUS_MAX_TREE_SIZE.
+    max_tree_size = int(utils.get_runtime_env().get('NAUTILUS_MAX_TREE_SIZE', 1000))
     config = out / 'config.ron'
     config.write_text(
         'Config(\n'
@@ -57,7 +59,7 @@ def fuzz(input_corpus: str, output_corpus: str, target_binary: str, input_mode: 
         '    bitmap_size: 65536,\n'
         '    thread_size: 4194304,\n'
         '    number_of_generate_inputs: 100,\n'
-        '    max_tree_size: 1000,\n'
+        f'    max_tree_size: {max_tree_size},\n'
         '    number_of_deterministic_mutations: 1,\n'
         ')\n',
         encoding='utf-8',

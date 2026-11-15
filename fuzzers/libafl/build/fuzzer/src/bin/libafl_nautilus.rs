@@ -17,9 +17,10 @@ use libafl::{
 };
 use libafl_bolts::{rands::StdRand, tuples::tuple_list};
 
-/// The largest tree, in nodes, that Nautilus generates and mutates: the default `max_tree_size` of
-/// Nautilus 2.0. LibAFL's examples use 15, which in the converted grammars, where every quantifier
-/// is a rule of its own, leaves room for little more than the shortest derivation.
+/// The largest tree, in nodes, that Nautilus generates and mutates, unless a campaign sets it in
+/// NAUTILUS_MAX_TREE_SIZE, as for Nautilus: the default `max_tree_size` of Nautilus 2.0. LibAFL's
+/// examples use 15, which in the converted grammars, where every quantifier is a rule of its own,
+/// leaves room for little more than the shortest derivation.
 const TREE_DEPTH: usize = 1000;
 /// The number of generated initial inputs, as in LibAFL's Nautilus examples.
 const GENERATED_INPUTS: usize = 8;
@@ -38,11 +39,15 @@ struct Opt {
 
 fn main() -> Result<(), libafl::Error> {
     let opt = Opt::parse();
-    let mut context = NautilusContext::from_file(TREE_DEPTH, &opt.grammar)?;
+    let tree_depth = std::env::var("NAUTILUS_MAX_TREE_SIZE")
+        .ok()
+        .and_then(|size| size.parse().ok())
+        .unwrap_or(TREE_DEPTH);
+    let mut context = NautilusContext::from_file(tree_depth, &opt.grammar)?;
     // A grammar whose shortest derivation is larger than the trees of the examples could not
     // generate anything, so the trees grow to that derivation where it needs more.
     let min_len = context.ctx.get_min_len_for_nt(context.ctx.nt_id("START"));
-    if min_len > TREE_DEPTH {
+    if min_len > tree_depth {
         context.ctx.initialize(min_len);
     }
     // The seed trees are read as LibAFL's load_initial_inputs reads inputs.
