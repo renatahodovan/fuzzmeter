@@ -1,0 +1,137 @@
+A limit for the deterministic rules mutations of Grammar-Mutator (6176166), applied by the FuzzMeter
+builder. For every queue entry, the rules mutation stage replaces the subtree of every nonterminal
+node of the tree with a subtree generated from every other rule of its nonterminal, and every step
+copies and serializes the whole tree. The work of an entry thus grows with the square of its tree,
+and an entry with a tree of some ten thousand nodes keeps AFL++ for an hour or longer; unlike the
+other stages, the stage has no setting. Nautilus, where the stage comes from, mutates the rules of
+one node per visit of an entry instead.
+
+RULES_MUTATION_STEPS sets the largest number of rules mutations per entry. The stage then mutates a
+uniformly random subset of the node and rule pairs that it would mutate, in tree order (selection
+sampling), so the limit covers the whole tree, not its beginning. Without the variable, the stage
+mutates every pair, in the same order and without drawing a random number, as before.
+
+diff --git a/README.md b/README.md
+index 8e544f0..3b7edd1 100644
+--- a/README.md
++++ b/README.md
+@@ -142,18 +142,24 @@ The large `max_size` passed into `grammar_generator-$GRAMMAR` does help us gener
+ 
+ ### Changing the Default Configurations
+ 
+-Except for the deterministic rules mutation, users can change the default number of the following three types of mutations, by setting related environment variables:
++Users can set the number of mutations per queue entry with these environment variables:
+ 
+ - `RANDOM_MUTATION_STEPS`: the number of random mutations
+ - `RANDOM_RECURSIVE_MUTATION_STEPS`: the number of random recursive mutations
+ - `SPLICING_MUTATION_STEPS`: the number of splicing mutations
++- `RULES_MUTATION_STEPS`: the maximum number of rules mutations
+ 
+-By default, the number of each of these three mutations is 1000. Increase them on your own as follows, if needed. :)
++By default, each of the first three mutation types runs 1000 times, and the
++rules mutation tries every other rule at every nonterminal node of the tree.
++With `RULES_MUTATION_STEPS`, the rules mutation tries at most that many of these
++node and rule pairs, sampled uniformly across the whole tree and tried in tree
++order. Change them as follows, if needed. :)
+ 
+ ```bash
+ export RANDOM_MUTATION_STEPS=10000
+ export RANDOM_RECURSIVE_MUTATION_STEPS=10000
+ export SPLICING_MUTATION_STEPS=10000
++export RULES_MUTATION_STEPS=10000
+ export AFL_CUSTOM_MUTATOR_LIBRARY=./libgrammarmutator-ruby.so
+ export AFL_CUSTOM_MUTATOR_ONLY=1
+ afl-fuzz -m 128 -i seeds -o out -- /path/to/target @@
+diff --git a/include/custom_mutator.h b/include/custom_mutator.h
+index cbcaf35..c61f091 100644
+--- a/include/custom_mutator.h
++++ b/include/custom_mutator.h
+@@ -72,6 +72,7 @@ typedef struct my_mutator {
+   // Rules mutation
+   node_t * cur_rules_mutation_node;
+   uint32_t cur_rules_mutation_rule_id;
++  size_t   rules_mutation_pairs_left;  // the pairs not passed yet
+ 
+   // Reused buffers:
+   BUF_VAR(uint8_t, fuzz);
+diff --git a/src/grammar_mutator.c b/src/grammar_mutator.c
+index 9644881..e058bc4 100644
+--- a/src/grammar_mutator.c
++++ b/src/grammar_mutator.c
+@@ -40,20 +40,25 @@ size_t default_random_mutation_steps = 1000;
+ size_t default_random_recursive_mutation_steps = 1000;
+ // env: SPLICING_MUTATION_STEPS
+ size_t default_splicing_mutation_steps = 1000;
++// Maximum rules mutations per entry; unlimited by default.
++// env: RULES_MUTATION_STEPS
++size_t default_rules_mutation_steps = SIZE_MAX;
+ 
+ static void load_env_configs() {
+ 
+   char *ptr;
+-  char *env_vars[4] = {
++  char *env_vars[5] = {
+       "RANDOM_MUTATION_STEPS",
+       "RANDOM_RECURSIVE_MUTATION_STEPS",
+       "SPLICING_MUTATION_STEPS",
++      "RULES_MUTATION_STEPS",
+       NULL
+   };
+-  size_t *configs[4] = {
++  size_t *configs[5] = {
+       &default_random_mutation_steps,
+       &default_random_recursive_mutation_steps,
+       &default_splicing_mutation_steps,
++      &default_rules_mutation_steps,
+       NULL
+   };
+   int i = 0;
+@@ -435,6 +440,16 @@ int32_t afl_custom_post_trim(my_mutator_t *data, int success) {
+ 
+ }
+ 
++// Take this alternative rule with probability needed / left.
++static bool select_rules_mutation_pair(my_mutator_t *data) {
++
++  size_t left = data->rules_mutation_pairs_left--;
++  size_t needed = data->total_rules_mutation_steps - data->cur_fuzzing_step;
++  return needed >= left ||
++         random_below(left < UINT32_MAX ? left : UINT32_MAX) < needed;
++
++}
++
+ uint32_t afl_custom_fuzz_count(my_mutator_t *                         data,
+                                __attribute__((unused)) const uint8_t *buf,
+                                __attribute__((unused)) size_t buf_size) {
+@@ -446,8 +461,10 @@ uint32_t afl_custom_fuzz_count(my_mutator_t *                         data,
+ 
+   data->cur_fuzzing_stage = 0;
+   data->cur_fuzzing_step = 0;
+-  // rules mutation is deterministic for a given tree
+   data->total_rules_mutation_steps = rules_mutation_count(data->tree_cur);
++  data->rules_mutation_pairs_left = data->total_rules_mutation_steps;
++  if (data->total_rules_mutation_steps > default_rules_mutation_steps)
++    data->total_rules_mutation_steps = default_rules_mutation_steps;
+   data->total_random_mutation_steps = default_random_mutation_steps;
+   if (data->tree_cur->recursion_edge_list->size > 0) {
+ 
+@@ -483,7 +500,8 @@ uint32_t afl_custom_fuzz_count(my_mutator_t *                         data,
+       }
+ 
+       if (data->cur_rules_mutation_rule_id !=
+-          data->cur_rules_mutation_node->rule_id)
++              data->cur_rules_mutation_node->rule_id &&
++          select_rules_mutation_pair(data))
+         break;
+ 
+       // skip the current rule id
+@@ -622,7 +640,8 @@ size_t afl_custom_fuzz(my_mutator_t *data, __attribute__((unused)) uint8_t *buf,
+         }
+ 
+         if (data->cur_rules_mutation_rule_id !=
+-            data->cur_rules_mutation_node->rule_id)
++                data->cur_rules_mutation_node->rule_id &&
++            select_rules_mutation_pair(data))
+           break;
+ 
+         // skip the current rule id
