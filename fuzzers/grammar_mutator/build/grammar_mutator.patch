@@ -1,10 +1,11 @@
-Limits for the deterministic rules mutations and the trimming of Grammar-Mutator (6176166), applied
-by the FuzzMeter builder. For every queue entry, the rules mutation stage replaces the subtree of
-every nonterminal node of the tree with a subtree generated from every other rule of its
-nonterminal, and every step copies and serializes the whole tree. The work of an entry thus grows
-with the square of its tree, and an entry with a tree of some ten thousand nodes keeps AFL++ for an
-hour or longer; unlike the other stages, the stage has no setting. Nautilus, where the stage comes
-from, mutates the rules of one node per visit of an entry instead.
+Limits for the deterministic rules mutations and the trimming of Grammar-Mutator (6176166), and a
+fix of the memory use of its random recursive mutation, applied by the FuzzMeter builder. For every
+queue entry, the rules mutation stage replaces the subtree of every nonterminal node of the tree
+with a subtree generated from every other rule of its nonterminal, and every step copies and
+serializes the whole tree. The work of an entry thus grows with the square of its tree, and an entry
+with a tree of some ten thousand nodes keeps AFL++ for an hour or longer; unlike the other stages,
+the stage has no setting. Nautilus, where the stage comes from, mutates the rules of one node per
+visit of an entry instead.
 
 RULES_MUTATION_STEPS sets the largest number of rules mutations per entry. The stage then mutates a
 uniformly random subset of the node and rule pairs that it would mutate, in tree order (selection
@@ -17,6 +18,14 @@ a large tree or a slow input, it keeps AFL++ on a single entry for an hour or lo
 mutation steps are. TRIMMING_STEPS sets the largest number of trimming steps per entry: the trimming
 stops after that many tries and keeps what it has trimmed by then. Without the variable, it trims
 as before.
+
+The random recursive mutation repeats a recursion up to 1024 times, and the fuzzer dropped a mutant
+that grew the input by more than 1024 bytes only after building and serializing it. Repeating a
+large part of a large tree needs gigabytes of memory, enough for the out-of-memory killer to stop
+afl-fuzz, and when all 8 attempts grew too much, the last oversized mutant was kept anyway. The
+mutation now checks the growth, the size of the repeated part times the number of repeats, before
+it builds the repetitions, so the mutants are the same as before, and the tree stays as it was when
+every attempt grows too much.
 
 diff --git a/README.md b/README.md
 index 8e544f0..3c9ae2c 100644
@@ -76,8 +85,43 @@ index cbcaf35..78a0211 100644
  
    // Reused buffers:
    BUF_VAR(uint8_t, fuzz);
+diff --git a/include/tree_mutation.h b/include/tree_mutation.h
+index 13ebc27..c49b1df 100644
+--- a/include/tree_mutation.h
++++ b/include/tree_mutation.h
+@@ -46,11 +46,13 @@ size_t rules_mutation_count(tree_t *tree);
+ /**
+  * Pick a random recursion of a tree and repeats that recursion 2^n times
+  * (0 < n < 16). This creates trees with higher degree of nesting.
+- * @param  tree A parsing tree
+- * @param  n    Recursion factor
+- * @return      A mutated parsing tree
++ * @param  tree       A parsing tree
++ * @param  n          Recursion factor
++ * @param  max_growth The most bytes that the repetition may add to the input
++ * @return            A mutated parsing tree, or NULL if the repetition would
++ *                    add more than `max_growth` bytes
+  */
+-tree_t *random_recursive_mutation(tree_t *tree, uint8_t n);
++tree_t *random_recursive_mutation(tree_t *tree, uint8_t n, size_t max_growth);
+ 
+ /**
+  * Combine inputs that found different paths by taking a subtree from one
+diff --git a/src/benchmark/benchmark.c b/src/benchmark/benchmark.c
+index 31770cb..bb5bee8 100644
+--- a/src/benchmark/benchmark.c
++++ b/src/benchmark/benchmark.c
+@@ -171,7 +171,7 @@ void bench_random_recursive_mutation() {
+       n = random_below(10);
+ 
+       start = current_time();
+-      mutated_tree = random_recursive_mutation(tree, n);
++      mutated_tree = random_recursive_mutation(tree, n, SIZE_MAX);
+       end = current_time();
+       times[i] = (end - start);
+ 
 diff --git a/src/grammar_mutator.c b/src/grammar_mutator.c
-index 9644881..e2cf405 100644
+index 9644881..10e20ad 100644
 --- a/src/grammar_mutator.c
 +++ b/src/grammar_mutator.c
 @@ -40,20 +40,30 @@ size_t default_random_mutation_steps = 1000;
@@ -187,7 +231,37 @@ index 9644881..e2cf405 100644
          break;
  
        // skip the current rule id
-@@ -622,7 +654,8 @@ size_t afl_custom_fuzz(my_mutator_t *data, __attribute__((unused)) uint8_t *buf,
+@@ -555,24 +587,21 @@ size_t afl_custom_fuzz(my_mutator_t *data, __attribute__((unused)) uint8_t *buf,
+         // random recursive mutation
+         const unsigned RRM_GROWTH = 10; // Allow 2**RRM_GROWTH of bytes of expansion
+         tree_t *rrm_tree = NULL;
+-        tree_to_buf(tree);
+         int failed_count = 8;
+         do {
+           if (failed_count-- <= 0) {
+             break;
+           }
+ 
+-          if (rrm_tree) tree_free(rrm_tree);
+-          rrm_tree =
+-              random_recursive_mutation(tree, random_below(RRM_GROWTH + 1));
+-          tree_to_buf(rrm_tree);
+-
+           // Make sure that the mutation doesn't grow more than RRM_GROWTH bytes per attempt!
+           // This is protecting against random_recursive_mutation's ability to
+           // create MASSIVE growth in a short period of time by duplicating big nodes.
+-        } while (rrm_tree->data_len > (1 << RRM_GROWTH) + tree->data_len);
++          rrm_tree = random_recursive_mutation(tree, random_below(RRM_GROWTH + 1),
++                                               1 << RRM_GROWTH);
++        } while (!rrm_tree);
+ 
+-        tree = rrm_tree;
++        // If every attempt grew too much, the tree stays as it was.
++        tree = rrm_tree ? rrm_tree : tree_clone(tree);
+         break;
+ 
+       }
+@@ -622,7 +651,8 @@ size_t afl_custom_fuzz(my_mutator_t *data, __attribute__((unused)) uint8_t *buf,
          }
  
          if (data->cur_rules_mutation_rule_id !=
@@ -197,3 +271,74 @@ index 9644881..e2cf405 100644
            break;
  
          // skip the current rule id
+diff --git a/src/tree_mutation.c b/src/tree_mutation.c
+index 68e91f9..709b6d0 100644
+--- a/src/tree_mutation.c
++++ b/src/tree_mutation.c
+@@ -148,7 +148,20 @@ size_t rules_mutation_count(tree_t *tree) {
+ 
+ }
+ 
+-tree_t *random_recursive_mutation(tree_t *tree, uint8_t n) {
++// The number of bytes that a subtree serializes to
++static size_t node_data_len(node_t *node) {
++
++  if (!node) return 0;
++  if (node->subnode_count == 0) return node->val_len;
++
++  size_t data_len = 0;
++  for (uint32_t i = 0; i < node->subnode_count; ++i)
++    data_len += node_data_len(node->subnodes[i]);
++  return data_len;
++
++}
++
++tree_t *random_recursive_mutation(tree_t *tree, uint8_t n, size_t max_growth) {
+ 
+   if (unlikely(!tree)) return NULL;
+ 
+@@ -165,12 +178,21 @@ tree_t *random_recursive_mutation(tree_t *tree, uint8_t n) {
+   node_t *parent = picked_edge.parent;
+   node_t *tail = picked_edge.subnode;
+   size_t  offset = picked_edge.subnode_offset;
++  size_t  num = 1 << n;
++
++  // Every repetition adds the parent without the tail to the input. Check it
++  // before the repetitions are built, which may need much memory.
++  if ((node_data_len(parent) - node_data_len(tail)) * num > max_growth) {
++
++    tree_free(mutated_tree);
++    return NULL;
++
++  }
+ 
+   // detach the tail
+   tail->parent = NULL;
+   parent->subnodes[offset] = NULL;
+ 
+-  size_t  num = 1 << n;
+   node_t *cloned_part = NULL;
+   for (size_t i = 0; i < num; ++i) {
+ 
+diff --git a/tests/test_tree_mutation.cpp b/tests/test_tree_mutation.cpp
+index 279fef0..2ead33f 100644
+--- a/tests/test_tree_mutation.cpp
++++ b/tests/test_tree_mutation.cpp
+@@ -69,7 +69,7 @@ TEST(TreeMutationTest, RandomRecursiveMutation) {
+   tree_to_buf(tree);
+   EXPECT_MEMEQ("{123}", tree->data_buf, tree->data_len);
+ 
+-  tree_t *mutated_tree = random_recursive_mutation(tree, 1);
++  tree_t *mutated_tree = random_recursive_mutation(tree, 1, SIZE_MAX);
+   tree_to_buf(mutated_tree);
+   EXPECT_MEMEQ("{{{123}}}", mutated_tree->data_buf, mutated_tree->data_len);
+   bool ret = tree_equal(mutated_tree, tree);
+@@ -201,7 +201,7 @@ TEST_F(TreeMutationUniquenessTest, RandomRecursiveMutation) {
+   RunTest(default_random_recursive_mutation_steps, 0, [&](tree_t *tree) {
+ 
+     auto n = random_below(RRM_GROWTH + 1);
+-    return random_recursive_mutation(tree, n);
++    return random_recursive_mutation(tree, n, SIZE_MAX);
+ 
+   });
+ 
