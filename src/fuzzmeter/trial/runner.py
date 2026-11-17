@@ -22,7 +22,7 @@ from ..db import trials as db_trials
 from ..docker import DockerRuntime
 from ..snapshot import SnapshotProcessingError, SnapshotScheduler
 from .models import TrialConfig, TrialInstance
-from .runtime import TrialContainer
+from .runtime import PrematureExitError, TrialContainer
 from .workspace import prepare_live_workspace
 
 LOG = logging.getLogger(__name__)
@@ -107,6 +107,11 @@ def run_one_trial(
         status = 'failed_measurement'
         LOG.error('Stopped trial %s after a snapshot measurement failure', config.trial_key)
         raise
+    except PrematureExitError as exc:
+        # A fuzzer that stops early (it crashes or runs out of memory) fails its own trial only:
+        # the snapshots taken so far stay, and the other trials of the run go on.
+        status = 'failed_runtime'
+        LOG.error('Trial %s failed: %s', config.trial_key, exc)
     except Exception:
         status = 'failed_runtime' if started else 'failed_start'
         LOG.error('Failed to execute fuzzer in %s directory.', run_dir)

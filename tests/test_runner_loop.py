@@ -42,6 +42,7 @@ from fuzzmeter.snapshot.scheduler import (
 from fuzzmeter.snapshot.trial_snapshot import TrialCoverageSnapshot
 from fuzzmeter.trial.models import ReplayTrialInstance, TrialConfig, TrialInstance, TrialLayout
 from fuzzmeter.trial.runner import run_one_trial
+from fuzzmeter.trial.runtime import PrematureExitError
 from tests.support.trials import make_trial_config
 
 
@@ -669,6 +670,48 @@ class RunnerLoopTest(unittest.TestCase):
                 status = db.scalar('SELECT status FROM trials')
 
         self.assertEqual('failed_measurement', status)
+        container.stop.assert_called_once()
+        scheduler.unregister.assert_called_once_with(config.trial_key, completed=False)
+
+    def test_trial_fails_alone_when_its_fuzzer_exits_early(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            db_path = root / 'state.db'
+            with DB.open(db_path) as db:
+                ensure_schema(db)
+                db.exec(
+                    'INSERT INTO runs(run_id, created_ts, config_src) VALUES(?,?,?)',
+                    ('run', 1, 'config'),
+                )
+            config = _trial_config(root)
+            layout = TrialLayout.from_config(trial_dir=root / 'trial', cfg=config)
+            layout.fuzzer_log.parent.mkdir(parents=True)
+            input_corpus = root / 'input'
+            input_corpus.mkdir()
+            scheduler = Mock()
+            container = Mock()
+            container.start.return_value = True
+            container.monitor_until_deadline.side_effect = PrematureExitError('exit_code=137')
+
+            with patch(
+                'fuzzmeter.trial.runner.prepare_live_workspace',
+                return_value=(layout, input_corpus),
+            ), patch('fuzzmeter.trial.runner.TrialContainer', return_value=container), \
+                 patch('fuzzmeter.trial.runner.subprocess.Popen', return_value=Mock()):
+                run_one_trial(
+                    docker_runtime=Mock(fuzzer_dirs={}),
+                    db_path=db_path,
+                    run_id='run',
+                    run_dir=root,
+                    config=config,
+                    scheduler=scheduler,
+                    stop_event=threading.Event(),
+                )
+
+            with DB.open(db_path) as db:
+                status = db.scalar('SELECT status FROM trials')
+
+        self.assertEqual('failed_runtime', status)
         container.stop.assert_called_once()
         scheduler.unregister.assert_called_once_with(config.trial_key, completed=False)
 

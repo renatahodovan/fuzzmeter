@@ -21,7 +21,7 @@ from unittest.mock import patch
 from fuzzmeter.docker import DockerRuntime, DockerTimeoutError
 from fuzzmeter.fuzzers.models import OutputPaths
 from fuzzmeter.trial.models import TrialConfig
-from fuzzmeter.trial.runtime import TrialContainer
+from fuzzmeter.trial.runtime import PrematureExitError, TrialContainer
 from tests.support.trials import make_trial_config
 
 
@@ -197,7 +197,7 @@ class TrialRuntimeTest(unittest.TestCase):
             )
             runtime.docker = _StoppedDocker()
 
-            with self.assertRaisesRegex(RuntimeError, 'exit_code=17'):
+            with self.assertRaisesRegex(PrematureExitError, 'exit_code=17'):
                 runtime.monitor_until_deadline()
 
             self.assertIn('container exited before the configured deadline', log_path.read_text(encoding='utf-8'))

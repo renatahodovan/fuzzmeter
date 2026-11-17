@@ -31,6 +31,10 @@ POLL_INTERVAL_S = 5
 MAX_FAILED_POLLS = 10
 
 
+class PrematureExitError(RuntimeError):
+    '''The fuzzer of a trial stopped before the deadline of the trial.'''
+
+
 class TrialContainer:
     '''Run and stop fuzzer trial containers.'''
 
@@ -94,7 +98,7 @@ class TrialContainer:
         elapsed_s = max(0, int(time.time() - self.start_ts))
         remaining_s = max(0, int(deadline - time.time()))
         self._append_premature_exit_logs()
-        raise RuntimeError(
+        raise PrematureExitError(
             f'Fuzzer container exited before the configured deadline: {self.container_name} '
             f'exit_code={exit_code}, elapsed_s={elapsed_s}, remaining_s={remaining_s}. See: {self.fuzzer_log}'
         )
