@@ -140,6 +140,11 @@ fuzz_targets:
               - grammarinator/JavaScriptLexer.g4
               - grammarinator/generate_bnf/JavaScriptParser.g4
             NAUTILUS_NATIVE_GRAMMAR: /nautilus/grammars/javascript_new.py
+        runtime:
+          env:
+            # Trees of a third of the default 1000 nodes grow the coverage of the converted
+            # grammar more than the default does.
+            NAUTILUS_MAX_TREE_SIZE: 333
       libafl_nautilus:
         build:
           env:
