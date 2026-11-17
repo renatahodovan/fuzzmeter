@@ -1,21 +1,28 @@
-A limit for the deterministic rules mutations of Grammar-Mutator (6176166), applied by the FuzzMeter
-builder. For every queue entry, the rules mutation stage replaces the subtree of every nonterminal
-node of the tree with a subtree generated from every other rule of its nonterminal, and every step
-copies and serializes the whole tree. The work of an entry thus grows with the square of its tree,
-and an entry with a tree of some ten thousand nodes keeps AFL++ for an hour or longer; unlike the
-other stages, the stage has no setting. Nautilus, where the stage comes from, mutates the rules of
-one node per visit of an entry instead.
+Limits for the deterministic rules mutations and the trimming of Grammar-Mutator (6176166), applied
+by the FuzzMeter builder. For every queue entry, the rules mutation stage replaces the subtree of
+every nonterminal node of the tree with a subtree generated from every other rule of its
+nonterminal, and every step copies and serializes the whole tree. The work of an entry thus grows
+with the square of its tree, and an entry with a tree of some ten thousand nodes keeps AFL++ for an
+hour or longer; unlike the other stages, the stage has no setting. Nautilus, where the stage comes
+from, mutates the rules of one node per visit of an entry instead.
 
 RULES_MUTATION_STEPS sets the largest number of rules mutations per entry. The stage then mutates a
 uniformly random subset of the node and rule pairs that it would mutate, in tree order (selection
 sampling), so the limit covers the whole tree, not its beginning. Without the variable, the stage
 mutates every pair, in the same order and without drawing a random number, as before.
 
+The trimming of a new queue entry tries every nonterminal node and every recursion of its tree,
+from the root down, and every try also copies and serializes the whole tree and runs the target. On
+a large tree or a slow input, it keeps AFL++ on a single entry for an hour or longer, whatever the
+mutation steps are. TRIMMING_STEPS sets the largest number of trimming steps per entry: the trimming
+stops after that many tries and keeps what it has trimmed by then. Without the variable, it trims
+as before.
+
 diff --git a/README.md b/README.md
-index 8e544f0..3b7edd1 100644
+index 8e544f0..3c9ae2c 100644
 --- a/README.md
 +++ b/README.md
-@@ -142,18 +142,24 @@ The large `max_size` passed into `grammar_generator-$GRAMMAR` does help us gener
+@@ -142,18 +142,29 @@ The large `max_size` passed into `grammar_generator-$GRAMMAR` does help us gener
  
  ### Changing the Default Configurations
  
@@ -25,28 +32,43 @@ index 8e544f0..3b7edd1 100644
  - `RANDOM_MUTATION_STEPS`: the number of random mutations
  - `RANDOM_RECURSIVE_MUTATION_STEPS`: the number of random recursive mutations
  - `SPLICING_MUTATION_STEPS`: the number of splicing mutations
-+- `RULES_MUTATION_STEPS`: the maximum number of rules mutations
- 
+-
 -By default, the number of each of these three mutations is 1000. Increase them on your own as follows, if needed. :)
++- `RULES_MUTATION_STEPS`: the maximum number of rules mutations
++- `TRIMMING_STEPS`: the maximum number of trimming steps
++
 +By default, each of the first three mutation types runs 1000 times, and the
 +rules mutation tries every other rule at every nonterminal node of the tree.
 +With `RULES_MUTATION_STEPS`, the rules mutation tries at most that many of these
 +node and rule pairs, sampled uniformly across the whole tree and tried in tree
-+order. Change them as follows, if needed. :)
++order. The trimming of a new queue entry tries every nonterminal node and
++every recursion of its tree, from the root down. With `TRIMMING_STEPS`, it
++stops after that many tries and keeps what it has trimmed by then. Change them
++as follows, if needed. :)
  
  ```bash
  export RANDOM_MUTATION_STEPS=10000
  export RANDOM_RECURSIVE_MUTATION_STEPS=10000
  export SPLICING_MUTATION_STEPS=10000
 +export RULES_MUTATION_STEPS=10000
++export TRIMMING_STEPS=10000
  export AFL_CUSTOM_MUTATOR_LIBRARY=./libgrammarmutator-ruby.so
  export AFL_CUSTOM_MUTATOR_ONLY=1
  afl-fuzz -m 128 -i seeds -o out -- /path/to/target @@
 diff --git a/include/custom_mutator.h b/include/custom_mutator.h
-index cbcaf35..c61f091 100644
+index cbcaf35..78a0211 100644
 --- a/include/custom_mutator.h
 +++ b/include/custom_mutator.h
-@@ -72,6 +72,7 @@ typedef struct my_mutator {
+@@ -57,6 +57,8 @@ typedef struct my_mutator {
+   size_t finished_recursive_trimming_edges;
+   size_t total_recursive_trimming_steps;
+ 
++  size_t trimming_steps;  // the trimming steps run so far
++
+   // Fuzzing
+   uint8_t cur_fuzzing_stage;  // 0: rules mutation
+                               // 1: random mutation (100 times)
+@@ -72,6 +74,7 @@ typedef struct my_mutator {
    // Rules mutation
    node_t * cur_rules_mutation_node;
    uint32_t cur_rules_mutation_rule_id;
@@ -55,38 +77,78 @@ index cbcaf35..c61f091 100644
    // Reused buffers:
    BUF_VAR(uint8_t, fuzz);
 diff --git a/src/grammar_mutator.c b/src/grammar_mutator.c
-index 9644881..e058bc4 100644
+index 9644881..e2cf405 100644
 --- a/src/grammar_mutator.c
 +++ b/src/grammar_mutator.c
-@@ -40,20 +40,25 @@ size_t default_random_mutation_steps = 1000;
+@@ -40,20 +40,30 @@ size_t default_random_mutation_steps = 1000;
  size_t default_random_recursive_mutation_steps = 1000;
  // env: SPLICING_MUTATION_STEPS
  size_t default_splicing_mutation_steps = 1000;
 +// Maximum rules mutations per entry; unlimited by default.
 +// env: RULES_MUTATION_STEPS
 +size_t default_rules_mutation_steps = SIZE_MAX;
++// Maximum trimming steps per entry; unlimited by default.
++// env: TRIMMING_STEPS
++size_t default_trimming_steps = SIZE_MAX;
  
  static void load_env_configs() {
  
    char *ptr;
 -  char *env_vars[4] = {
-+  char *env_vars[5] = {
++  char *env_vars[6] = {
        "RANDOM_MUTATION_STEPS",
        "RANDOM_RECURSIVE_MUTATION_STEPS",
        "SPLICING_MUTATION_STEPS",
 +      "RULES_MUTATION_STEPS",
++      "TRIMMING_STEPS",
        NULL
    };
 -  size_t *configs[4] = {
-+  size_t *configs[5] = {
++  size_t *configs[6] = {
        &default_random_mutation_steps,
        &default_random_recursive_mutation_steps,
        &default_splicing_mutation_steps,
 +      &default_rules_mutation_steps,
++      &default_trimming_steps,
        NULL
    };
    int i = 0;
-@@ -435,6 +440,16 @@ int32_t afl_custom_post_trim(my_mutator_t *data, int success) {
+@@ -258,13 +268,14 @@ int32_t afl_custom_init_trim(my_mutator_t *                   data,
+                              __attribute__((unused)) uint8_t *buf,
+                              __attribute__((unused)) size_t   buf_size) {
+ 
+-  if (!data->tree_cur) return 0;
++  if (!data->tree_cur || !default_trimming_steps) return 0;
+ 
+   tree_get_non_terminal_nodes(data->tree_cur);
+   tree_get_recursion_edges(data->tree_cur);
+ 
+   data->cur_trimming_stage = 0;
+   data->trim_was_effective = false;
++  data->trimming_steps = 0;
+ 
+   data->cur_subtree_trimming_step = 0;
+   data->finished_subtree_trimming_nodes = 0;
+@@ -421,6 +432,10 @@ int32_t afl_custom_post_trim(my_mutator_t *data, int success) {
+ 
+   }
+ 
++  // Stop after TRIMMING_STEPS steps, keeping what the trimming reached
++  if (++data->trimming_steps >= default_trimming_steps)
++    data->cur_trimming_stage = 2;
++
+   // If we're done and we reduced the tree, then save the tree back to the
+   // file and write it to the chunk store for use in future splice mutations:
+   if (data->trim_was_effective && data->cur_trimming_stage > 1) {
+@@ -431,10 +446,24 @@ int32_t afl_custom_post_trim(my_mutator_t *data, int success) {
+ 
+   }
+ 
++  if (data->cur_trimming_stage > 1)
++    return data->total_subtree_trimming_steps +
++           data->total_recursive_trimming_steps;
++
+   return data->cur_subtree_trimming_step + data->cur_recursive_trimming_step;
  
  }
  
@@ -103,7 +165,7 @@ index 9644881..e058bc4 100644
  uint32_t afl_custom_fuzz_count(my_mutator_t *                         data,
                                 __attribute__((unused)) const uint8_t *buf,
                                 __attribute__((unused)) size_t buf_size) {
-@@ -446,8 +461,10 @@ uint32_t afl_custom_fuzz_count(my_mutator_t *                         data,
+@@ -446,8 +475,10 @@ uint32_t afl_custom_fuzz_count(my_mutator_t *                         data,
  
    data->cur_fuzzing_stage = 0;
    data->cur_fuzzing_step = 0;
@@ -115,7 +177,7 @@ index 9644881..e058bc4 100644
    data->total_random_mutation_steps = default_random_mutation_steps;
    if (data->tree_cur->recursion_edge_list->size > 0) {
  
-@@ -483,7 +500,8 @@ uint32_t afl_custom_fuzz_count(my_mutator_t *                         data,
+@@ -483,7 +514,8 @@ uint32_t afl_custom_fuzz_count(my_mutator_t *                         data,
        }
  
        if (data->cur_rules_mutation_rule_id !=
@@ -125,7 +187,7 @@ index 9644881..e058bc4 100644
          break;
  
        // skip the current rule id
-@@ -622,7 +640,8 @@ size_t afl_custom_fuzz(my_mutator_t *data, __attribute__((unused)) uint8_t *buf,
+@@ -622,7 +654,8 @@ size_t afl_custom_fuzz(my_mutator_t *data, __attribute__((unused)) uint8_t *buf,
          }
  
          if (data->cur_rules_mutation_rule_id !=

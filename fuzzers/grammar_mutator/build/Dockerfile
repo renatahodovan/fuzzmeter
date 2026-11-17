@@ -25,7 +25,8 @@ RUN git clone https://github.com/AFLplusplus/Grammar-Mutator "${GRAMMAR_MUTATOR_
     wget -q -O /usr/local/lib/antlr-4.8-complete.jar https://www.antlr.org/download/antlr-4.8-complete.jar && \
     make -C "${GRAMMAR_MUTATOR_DIR}/third_party" -j"$(nproc)"
 
-# A limit for the rules mutations in RULES_MUTATION_STEPS, see grammar_mutator.patch.
+# Limits for the rules mutations and the trimming in RULES_MUTATION_STEPS and TRIMMING_STEPS, see
+# grammar_mutator.patch.
 COPY grammar_mutator.patch /tmp/grammar_mutator.patch
 RUN git -C "${GRAMMAR_MUTATOR_DIR}" apply /tmp/grammar_mutator.patch
 
