@@ -1,11 +1,11 @@
-Limits for the deterministic rules mutations and the trimming of Grammar-Mutator (6176166), and a
-fix of the memory use of its random recursive mutation, applied by the FuzzMeter builder. For every
-queue entry, the rules mutation stage replaces the subtree of every nonterminal node of the tree
-with a subtree generated from every other rule of its nonterminal, and every step copies and
-serializes the whole tree. The work of an entry thus grows with the square of its tree, and an entry
-with a tree of some ten thousand nodes keeps AFL++ for an hour or longer; unlike the other stages,
-the stage has no setting. Nautilus, where the stage comes from, mutates the rules of one node per
-visit of an entry instead.
+Limits for the deterministic rules mutations and the trimming of Grammar-Mutator (6176166), a fix of
+the memory use of its random recursive mutation, and a bound of its mutants by the max_size of
+AFL++, applied by the FuzzMeter builder. For every queue entry, the rules mutation stage replaces
+the subtree of every nonterminal node of the tree with a subtree generated from every other rule of
+its nonterminal, and every step copies and serializes the whole tree. The work of an entry thus
+grows with the square of its tree, and an entry with a tree of some ten thousand nodes keeps AFL++
+for an hour or longer; unlike the other stages, the stage has no setting. Nautilus, where the stage
+comes from, mutates the rules of one node per visit of an entry instead.
 
 RULES_MUTATION_STEPS sets the largest number of rules mutations per entry. The stage then mutates a
 uniformly random subset of the node and rule pairs that it would mutate, in tree order (selection
@@ -26,6 +26,12 @@ afl-fuzz, and when all 8 attempts grew too much, the last oversized mutant was k
 mutation now checks the growth, the size of the repeated part times the number of repeats, before
 it builds the repetitions, so the mutants are the same as before, and the tree stays as it was when
 every attempt grows too much.
+
+A mutant longer than the max_size of AFL++ was cut to max_size bytes, and AFL++ ran only that
+prefix, but a new queue entry kept the whole tree, the part beyond max_size included. That part
+made no difference to the target, so nothing kept it from growing, and every mutation copies,
+serializes and measures the whole tree: on a tree of some hundred megabytes, a mutant took seconds.
+Such a mutant is now not run, as the Gramatron patch does.
 
 diff --git a/README.md b/README.md
 index 8e544f0..3c9ae2c 100644
@@ -121,7 +127,7 @@ index 31770cb..bb5bee8 100644
        times[i] = (end - start);
  
 diff --git a/src/grammar_mutator.c b/src/grammar_mutator.c
-index 9644881..10e20ad 100644
+index 9644881..b7c1659 100644
 --- a/src/grammar_mutator.c
 +++ b/src/grammar_mutator.c
 @@ -40,20 +40,30 @@ size_t default_random_mutation_steps = 1000;
@@ -271,6 +277,28 @@ index 9644881..10e20ad 100644
            break;
  
          // skip the current rule id
+@@ -672,8 +702,20 @@ size_t afl_custom_fuzz(my_mutator_t *data, __attribute__((unused)) uint8_t *buf,
+ 
+   tree_to_buf(tree);
+   tree_get_size(tree);
++
++  /* A mutant longer than `max_size` is not run. AFL++ would run only its first
++    `max_size` bytes, but a new queue entry would keep the whole tree, so the
++    trees of the queue could grow without bound, and every mutation copies and
++    serializes the whole tree. */
++  if (tree->data_len > max_size) {
++
++    tree_free(tree);
++    return 0;
++
++  }
++
+   data->mutated_tree = tree;
+-  mutated_size = tree->data_len <= max_size ? tree->data_len : max_size;
++  mutated_size = tree->data_len;
+ 
+   // maybe_grow is optimized to be quick for reused buffers.
+   uint8_t *mutated_out =
 diff --git a/src/tree_mutation.c b/src/tree_mutation.c
 index 68e91f9..709b6d0 100644
 --- a/src/tree_mutation.c
