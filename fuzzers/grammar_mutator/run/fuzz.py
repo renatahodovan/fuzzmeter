@@ -15,6 +15,7 @@ from pathlib import Path
 
 from fuzzers.aflplusplus.run.fuzz import fuzz as aflplusplus_fuzz
 from fuzzers.aflplusplus.run.fuzz import get_custom_metrics, get_output_paths, get_stats, get_stats_until
+from fuzzmeter.resources.instrumentation import utils
 
 __all__ = ['fuzz', 'get_custom_metrics', 'get_output_paths', 'get_stats', 'get_stats_until']
 
@@ -24,10 +25,14 @@ def fuzz(input_corpus: str, output_corpus: str, target_binary: str, input_mode: 
 
     As Grammar-Mutator's README describes for trees made in advance, the trees go to the trees
     directory of the output directory, where Grammar-Mutator looks up the tree of an initial queue
-    entry by the name of its seed, and the seeds are the texts of the trees.
+    entry by the name of its seed, and the seeds are the texts of the trees. With
+    GRAMMAR_MUTATOR_SEED_TREES set to 0, the same seeds start without their trees, and
+    Grammar-Mutator parses them itself while it fuzzes, which measures what the trees made in
+    advance save.
     '''
     seeds = Path('/out') / 'grammar_mutator_seed_trees' / Path(target_binary).name
     if seeds.is_dir():
-        shutil.copytree(seeds / 'trees', Path(output_corpus) / 'default' / 'trees', dirs_exist_ok=True)
+        if str(utils.get_runtime_env().get('GRAMMAR_MUTATOR_SEED_TREES', 1)) != '0':
+            shutil.copytree(seeds / 'trees', Path(output_corpus) / 'default' / 'trees', dirs_exist_ok=True)
         input_corpus = str(seeds / 'seeds')
     aflplusplus_fuzz(input_corpus, output_corpus, target_binary, input_mode)
