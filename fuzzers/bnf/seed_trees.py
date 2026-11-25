@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import json
 import multiprocessing
 import os
 import re
@@ -491,7 +492,7 @@ class Derivations:
         return Seed(text(derivation).encode('utf-8', errors='surrogateescape'), self.write_tree(derivation), 'derived')
 
 
-def build(*, out_dir: Path, dest: Path, seed_trees: SeedTrees) -> None:
+def build(*, out_dir: Path, dest: Path, seed_trees: SeedTrees, cache_trees: bool = True) -> None:
     '''Turn the seed corpora of the targets in ``out_dir`` into trees.
 
     For every ``<target>_seed_corpus.zip``, ``dest/<target>/seeds`` gets the form of every seed
@@ -500,7 +501,10 @@ def build(*, out_dir: Path, dest: Path, seed_trees: SeedTrees) -> None:
 
     Parsing takes minutes, so the result is cached in the fuzzer build cache, as the seed trees of
     Grammarinator are, under a key of everything it depends on: the seeds, what the trees depend
-    on, the destination, which tells the format, and the code.
+    on, the destination, which tells the format, and the code. Without ``cache_trees``, the trees
+    are made anew and not cached, as the measurement of the parsing needs. Either way,
+    ``dest/<target>/seedstats.json`` and a ``[seedstats]`` line of the build log give how many seeds
+    got a tree and how long the parser generation and each seed took.
     '''
     cache = Path(os.environ.get('FM_FUZZER_BUILD_CACHE_DIR', '/var/cache/fuzzmeter/fuzzer-build')) / 'seed-trees'
     loaded = False
@@ -517,13 +521,16 @@ def build(*, out_dir: Path, dest: Path, seed_trees: SeedTrees) -> None:
             key.update(seed_trees.key())
             key.update(dest.name.encode('utf-8'))
             cached = cache / f'{key.hexdigest()}.zip'
-            if cached.is_file():
+            if cache_trees and cached.is_file():
                 with zipfile.ZipFile(cached) as zf:
                     zf.extractall(dest / target)
                 print(f'{target}: reused the cached seed trees {cached.name}', flush=True)
                 continue
+            load_seconds = 0.0
             if not loaded:
+                started = time.perf_counter()
                 seed_trees.load(work)
+                load_seconds = time.perf_counter() - started
                 loaded = True
             seeds = work / target
             with zipfile.ZipFile(archive) as zf:
@@ -533,7 +540,8 @@ def build(*, out_dir: Path, dest: Path, seed_trees: SeedTrees) -> None:
             _job = (seed_trees, dest / target)
             jobs = int(os.environ.get('FM_BUILD_JOBS', '1'))
             print(f'{target}: turning {len(paths)} seeds into trees with {jobs} jobs', flush=True)
-            results: list[tuple[str, str]] = []
+            results: list[tuple[str, str, float]] = []
+            started = time.perf_counter()
             # The children inherit the job, and the parsers, by forking.
             with multiprocessing.get_context('fork').Pool(jobs) as pool:
                 tasks = [(path, path.relative_to(seeds).as_posix().replace('/', '_')) for path in paths]
@@ -542,13 +550,33 @@ def build(*, out_dir: Path, dest: Path, seed_trees: SeedTrees) -> None:
                     results.append(result)
                     if len(results) % 100 == 0:
                         print(f'{target}: {len(results)} of {len(paths)} seeds done', flush=True)
+            wall = time.perf_counter() - started
             counts: dict[str, int] = {}
-            for path, (how, note) in zip(paths, results, strict=True):
+            reasons: dict[str, int] = {}
+            for path, (how, note, _) in zip(paths, results, strict=True):
                 counts[how] = counts.get(how, 0) + 1
                 if note:
                     print(f'{target}: {path.relative_to(seeds)}: {how}: {note}', flush=True)
+                    if how == 'left out':
+                        reason = re.sub(r'\(.*', '', note).strip()[:60]
+                        reasons[reason] = reasons.get(reason, 0) + 1
             print(f'{target}: {len(paths)} seeds: '
                   + ', '.join(f'{count} {how}' for how, count in sorted(counts.items())), flush=True)
+            seconds = sorted(s for _, _, s in results)
+            stats = {
+                'format': dest.name, 'target': target, 'seeds': len(paths), 'counts': counts,
+                'reasons': reasons, 'jobs': jobs, 'load_seconds': round(load_seconds, 3),
+                'wall_seconds': round(wall, 3), 'cpu_seconds': round(sum(seconds), 3),
+                'median_seconds': round(seconds[len(seconds) // 2], 4) if seconds else None,
+                'p90_seconds': round(seconds[int(len(seconds) * 0.9)], 4) if seconds else None,
+                'max_seconds': round(seconds[-1], 3) if seconds else None,
+                'per_seed': {path.relative_to(seeds).as_posix(): [how, round(s, 4)]
+                             for path, (how, _, s) in zip(paths, results, strict=True)},
+            }
+            (dest / target / 'seedstats.json').write_text(json.dumps(stats) + '\n')
+            print('[seedstats] ' + json.dumps({k: v for k, v in stats.items() if k != 'per_seed'}), flush=True)
+            if not cache_trees:
+                continue
             try:
                 cache.mkdir(parents=True, exist_ok=True)
                 partial = cached.with_suffix('.tmp')
@@ -563,20 +591,22 @@ def build(*, out_dir: Path, dest: Path, seed_trees: SeedTrees) -> None:
 _job: tuple[SeedTrees, Path] | None = None
 
 
-def _seed_tree(task: tuple[Path, str]) -> tuple[str, str]:
-    '''Write the form and the tree of a seed, and return how they were made, or why they were not.'''
+def _seed_tree(task: tuple[Path, str]) -> tuple[str, str, float]:
+    '''Write the form and the tree of a seed, and return how they were made, or why they were not, and the seconds it took.'''
     assert _job is not None
     seed_trees, dest = _job
     path, name = task
+    started = time.perf_counter()
     try:
         seed = seed_trees.tree(path)
     except NoTree as e:
-        return 'left out', str(e)
+        return 'left out', str(e), time.perf_counter() - started
     except Exception as e:
-        return 'left out', f'{type(e).__name__}: {e}'
+        return 'left out', f'{type(e).__name__}: {e}', time.perf_counter() - started
+    seconds = time.perf_counter() - started
     (dest / 'seeds' / name).write_bytes(seed.data)
     (dest / 'trees' / name).write_bytes(seed.tree)
-    return seed.how, seed.note
+    return seed.how, seed.note, seconds
 
 
 def grammar_mutator_writer(rules: Rules) -> Callable[[Derivation], bytes]:

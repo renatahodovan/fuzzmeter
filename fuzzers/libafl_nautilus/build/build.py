@@ -61,4 +61,5 @@ def build(*args: str) -> None:
                 separator=' ',
                 write_tree=seed_trees.nautilus_writer(rules, carriers),
             ),
+            cache_trees=cfg.get('SEED_TREES_CACHE', True) is not False,
         )

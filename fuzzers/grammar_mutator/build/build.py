@@ -73,6 +73,7 @@ def build(*args: str) -> None:
         dest=out / 'grammar_mutator_seed_trees',
         # The make above translated the grammar of the target into the ANTLR grammar of Grammar-Mutator.
         seed_trees=GrammarMutatorTrees(GRAMMAR_MUTATOR_DIR / 'grammars' / 'Grammar.g4', derivations),
+        cache_trees=cfg.get('SEED_TREES_CACHE', True) is not False,
     )
     if not any(out.glob('*_seed_corpus.zip')):
         # The placeholder input of AFL++ has no tree in a grammar that cannot parse it (no JavaScript

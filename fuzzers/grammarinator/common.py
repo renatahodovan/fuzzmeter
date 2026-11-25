@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 
 from pathlib import Path
@@ -261,7 +262,16 @@ def create_seed_tree_corpus_zips(*, parser_grammars: list[str], rule: str, out_d
             continue
 
         with tempfile.TemporaryDirectory(prefix=prefix) as tmp:
+            started = time.perf_counter()
             trees_root = _parse_seed_archive(archive=archive, parser_grammars=parser_grammars, rule=rule, tmp_root=Path(tmp))
+            seconds = time.perf_counter() - started
+            # The statistics of the parsing, for the measurement of how many seeds a grammar parses and how fast.
+            seeds = sum(1 for path in (Path(tmp) / 'input').rglob('*') if path.is_file())
+            trees = sum(1 for path in trees_root.rglob('*') if path.is_file())
+            print('[seedstats] ' + json.dumps({'format': f'grammarinator-{prefix}', 'archive': archive.name,
+                                               'grammars': [Path(g).name for g in parser_grammars], 'seeds': seeds,
+                                               'trees': trees, 'wall_seconds': round(seconds, 3),
+                                               'cpus': os.cpu_count()}), flush=True)
             tree_archive.unlink(missing_ok=True)
             _write_tree_archive(archive=tree_archive, trees_root=trees_root)
             _store_seed_tree_archive(archive=archive, tree_archive=tree_archive, parser_grammars=parser_grammars, rule=rule)
