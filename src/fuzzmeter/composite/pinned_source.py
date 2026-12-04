@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-
 _SOURCE_REVISION = re.compile(r'^ENV FM_SOURCE_([A-Z0-9_]+)_REV=(\S+)$', re.MULTILINE)
 
 

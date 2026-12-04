@@ -9,7 +9,14 @@ from typing import Any, Callable
 from fuzzers.afl_grammarinator.run.analysis import collect_rows, summarize
 from fuzzers.afl_grammarinator.run.metrics import parse_afl_name
 from fuzzmeter.db.base import open_readonly_connection
-from fuzzmeter.reporting.plugin_api import ChartSeries, ChartSpec, DataPoint, ExtraSection, ReportingContext, TableColumn
+from fuzzmeter.reporting.plugin_api import (
+    ChartSeries,
+    ChartSpec,
+    DataPoint,
+    ExtraSection,
+    ReportingContext,
+    TableColumn,
+)
 
 # One hue per mutator family, lighter or darker within it; both ends stay readable on light and dark surfaces.
 MUTATOR_COLORS = {

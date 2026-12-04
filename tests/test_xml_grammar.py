@@ -18,7 +18,6 @@ from pathlib import Path
 
 from fuzzers.bnf import convert, seed_trees
 
-
 GRAMMAR_DIR = Path(__file__).resolve().parents[1] / 'benchmarks' / 'libxml2' / 'grammarinator'
 XML_GRAMMARS = [str(GRAMMAR_DIR / name) for name in ('XMLLexer.g4', 'XMLParser.g4')]
 GENERATION_GRAMMARS = [str(GRAMMAR_DIR / name) for name in ('XMLLexer.g4', 'generate/XMLParser.g4')]

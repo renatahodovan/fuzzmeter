@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import colorsys
 import csv
+import itertools
 import tempfile
 import unittest
 
@@ -25,7 +26,7 @@ from tests.support.dbs import seeded_run_db
 def _context(indexes: tuple[tuple[int, int], tuple[int, int]] = ((1, 2), (1, 2))) -> ReportingContext:
     '''Build a two-repetition, two-window report fixture; tick indexes may differ per repetition.'''
     histories = {}
-    for (trial_id, rep, first_cov, first_emitted), (first_idx, second_idx) in zip(((1, 0, 1, 10), (2, 1, 2, 20)), indexes):
+    for (trial_id, _rep, first_cov, first_emitted), (first_idx, second_idx) in zip(((1, 0, 1, 10), (2, 1, 2, 20)), indexes, strict=True):
         histories[trial_id] = {'points': [
             {
                 'idx': first_idx, 'elapsed_s': 60,
@@ -135,7 +136,7 @@ class GraflReportingTest(unittest.TestCase):
             self.assertEqual(sorted(lights), lights, 'lightness grows in listed order')
             self.assertEqual(len(set(lights)), len(family))
         family_hues = sorted(hls(family[0])[0] for family in families)
-        self.assertGreater(min(b - a for a, b in zip(family_hues, family_hues[1:], strict=False)), 40)
+        self.assertGreater(min(b - a for a, b in itertools.pairwise(family_hues)), 40)
 
     def test_interval_rates_and_iqr(self) -> None:
         rows, warnings = collect_rows(_context())
@@ -207,7 +208,7 @@ class GraflReportingTest(unittest.TestCase):
         })
         # Cumulative executions: repetition 0 runs 120 then 200 more, repetition 1 runs 400 then an unknown amount.
         for rep, totals in {0: [120, 320], 1: [400, None]}.items():
-            for point, total in zip(context.timeseries_by_trial[rep]['points'], totals):
+            for point, total in zip(context.timeseries_by_trial[rep]['points'], totals, strict=True):
                 point['stats']['custom_metrics']['total_execs'] = total
         charts = {chart.id: chart for chart in build_extra_sections(context, min_emitted=50)[0].charts}
         self.assertEqual('exec-rate', next(iter(charts)))
