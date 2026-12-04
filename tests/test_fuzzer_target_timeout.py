@@ -166,6 +166,7 @@ class LibFuzzerWatchdogTest(unittest.TestCase):
         script.chmod(0o755)
         return str(script)
 
+    @unittest.skipUnless(os.path.isdir('/proc'), 'the watchdog finds the children in /proc, which only Linux has')
     def test_hung_child_is_killed_and_run_finishes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
