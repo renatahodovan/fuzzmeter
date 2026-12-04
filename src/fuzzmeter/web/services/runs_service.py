@@ -89,7 +89,7 @@ def parse_config(config_src: str | None) -> RunConfig:
     fuzzer_ids = [_fuzzer_name(item) for item in data.get('fuzzers', [])]
     fuzzers = [str(item.get('display_name') or _fuzzer_name(item)) if isinstance(item, dict) else str(item)
                for item in data.get('fuzzers', [])]
-    targets = [str(item) for item in data.get('fuzz_targets', data.get('targets', [])) if str(item).strip()]
+    targets = [str(item) for item in (data.get('fuzz_targets', data.get('targets')) or []) if str(item).strip()]
     run_cfg = data.get('run') or {}
     snapshot_cfg = run_cfg.get('snapshot') or {}
     return RunConfig(
