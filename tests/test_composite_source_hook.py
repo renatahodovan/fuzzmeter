@@ -125,8 +125,10 @@ class CompositeSourceHookTest(unittest.TestCase):
 
         self.assertEqual('ok', result.status, result.error)
         self.assertEqual('v4.35c', result.data['sources']['aflplusplus']['aflplusplus'])
-        self.assertEqual('dev', result.data['sources']['grammarinator']['grammarinator'])
-        self.assertEqual('dev', result.data['sources']['afl_grammarinator']['grammarinator'])
+        self.assertEqual('a6a75d576d97fb1462b84e4469f3fbeb439184a7',
+                         result.data['sources']['grammarinator']['grammarinator'])
+        self.assertEqual('a6a75d576d97fb1462b84e4469f3fbeb439184a7',
+                         result.data['sources']['afl_grammarinator']['grammarinator'])
 
 
 if __name__ == '__main__':
