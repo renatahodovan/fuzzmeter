@@ -699,6 +699,7 @@ TOTAL                                        31                 5    83.87%     
             target = self._replay_target(
                 root,
                 'sys.stderr.write(os.environ["ASAN_OPTIONS"])\n'
+                'sys.stderr.flush()\n'
                 'if open(sys.argv[1], "rb").read() != b"b":\n'
                 '    os.abort()\n',
             )
@@ -748,6 +749,7 @@ TOTAL                                        31                 5    83.87%     
                 '    open(prefix + "timeout-" + hashlib.sha1(b"c").hexdigest(), "wb").write(b"c")\n'
                 '    sys.exit(0)\n'
                 'sys.stderr.write(" ".join(sys.argv[1:]))\n'
+                'sys.stderr.flush()\n'
                 'os.abort()\n',
             )
             cfg = self._batch_config(root, target, input_mode='in_process', crash_inputs=False)
